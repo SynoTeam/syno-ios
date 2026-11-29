@@ -78,7 +78,7 @@ struct MainTabView: View {
             labelTranslator: container.labelTranslator,
             noteVoiceTranscriber: container.noteVoiceTranscriber,
             noteVoiceTranscriptRepository: container.noteVoiceTranscriptRepository,
-            onClose: { selectedTab = tabBeforeSearch }
+            onClose: closeSearch
           )
         }
         .tint(.gray950)
@@ -91,6 +91,15 @@ struct MainTabView: View {
       if newTab == .search, oldTab != .search {
         tabBeforeSearch = oldTab
       }
+    }
+  }
+
+  /// 검색창을 닫으면 검색 전 탭으로 돌아간다.
+  /// 사용자가 다른 탭을 골라 검색창이 닫힌 경우에는 고른 탭을 그대로 둔다(탭 선택이 먼저 반영되도록 한 박자 늦게 확인).
+  private func closeSearch() {
+    Task { @MainActor in
+      guard selectedTab == .search else { return }
+      selectedTab = tabBeforeSearch
     }
   }
 }

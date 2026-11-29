@@ -16,6 +16,7 @@
       "selectedTests" : [
         "FoundationModelsLabelTranslationSpikeTests",
         "NLEmbeddingKoreanSpikeTests",
+        "SpeechAnalyzerLongAudioSpikeTests",
         "TranslationFrameworkSpikeTests"
       ],
       "target" : {

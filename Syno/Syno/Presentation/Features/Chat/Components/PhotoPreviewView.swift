@@ -15,6 +15,8 @@ struct PhotoPreviewView: View {
   @State private var toast: Toast?
   /// 저장이 끝나기 전에 다시 저장해 같은 사진이 두 번 들어가지 않도록 저장 중에는 저장 버튼을 막습니다.
   @State private var isSaving = false
+  /// 사진을 아래로 끈 거리입니다. 충분히 끌고 놓으면 닫습니다 (#150).
+  @State private var dismissDragY: CGFloat = 0
 
   init(viewModel: ChatViewModel, noteID: Note.ID) {
     self.viewModel = viewModel
@@ -46,6 +48,14 @@ struct PhotoPreviewView: View {
   var body: some View {
     VStack(spacing: 0) {
       pager
+        .offset(y: PhotoDismissDrag.offset(translation: dismissDragY))
+        .scaleEffect(PhotoDismissDrag.photoScale(translation: dismissDragY))
+        .gesture(
+          DownwardPanGesture(
+            onChanged: { dismissDragY = $0 },
+            onEnded: endDismissDrag
+          )
+        )
 
       VStack(spacing: 20) {
         if !selectedGroupPhotos.isEmpty {
@@ -55,15 +65,28 @@ struct PhotoPreviewView: View {
       }
       .padding(.top, 20)
       .padding(.bottom, 16)
+      .opacity(PhotoDismissDrag.chromeOpacity(translation: dismissDragY))
     }
     .animation(.snappy, value: selectedGroupPhotos.isEmpty)
-    .background(Color.gray50)
+    // 모달 뒤의 화면(채팅·아카이브)이 끄는 만큼 비쳐 보이도록 배경만 흐려지고, 내비게이션 배경은 비운다.
+    .background(Color.gray50.opacity(PhotoDismissDrag.chromeOpacity(translation: dismissDragY)))
+    .containerBackground(.clear, for: .navigation)
+    .toolbar(dismissDragY > 0 ? .hidden : .visible, for: .navigationBar)
     .navigationBarTitleDisplayMode(.inline)
     .synoBackButton()
     .toolbar(.hidden, for: .tabBar)
     .destructiveConfirmationAlert(item: $confirmationAlert)
     .permissionDeniedAlert($deniedPermission)
     .toast(item: $toast)
+  }
+
+  /// 충분히 끌었으면 닫고, 아니면 제자리로 돌아간다.
+  private func endDismissDrag(translation: CGFloat, velocity: CGFloat) {
+    if PhotoDismissDrag.shouldDismiss(translation: translation, velocity: velocity) {
+      dismiss()
+    } else {
+      withAnimation(.spring(duration: 0.3)) { dismissDragY = 0 }
+    }
   }
 
   private var pager: some View {
@@ -79,6 +102,17 @@ struct PhotoPreviewView: View {
       }
     }
     .tabViewStyle(.page(indexDisplayMode: .never))
+    // 아래로 끄는 동안에는 좌우로 넘어가지 않게 한다(대각선으로 끌 때 사진이 바뀌는 것 방지).
+    .scrollDisabled(dismissDragY != 0)
+    // 다른 기기에서 지금 보던 사진이 지워지면 남은 첫 사진으로 옮기고, 다 지워졌으면 닫는다.
+    .onChange(of: photos.map(\.id)) { _, ids in
+      guard !ids.contains(selectedID) else { return }
+      if let first = ids.first {
+        selectedID = first
+      } else {
+        dismiss()
+      }
+    }
   }
 
   private var thumbnails: some View {
@@ -258,6 +292,27 @@ struct PhotoPreviewView: View {
       dismiss()
     } else {
       selectedID = remaining[min(index, remaining.count - 1)].id
+    }
+  }
+}
+
+extension View {
+  /// 사진 미리보기를 화면 전체를 덮는 모달로 띄웁니다(카카오톡 사진 보기처럼) (#150).
+  /// 왼쪽 위 뒤로가기나 아래로 끌기로 닫고, 끄는 동안 뒤의 화면이 비쳐 보입니다.
+  func photoPreviewCover<Preview: View>(
+    noteID: Binding<Note.ID?>,
+    @ViewBuilder preview: @escaping (Note.ID) -> Preview
+  ) -> some View {
+    fullScreenCover(isPresented: Binding(
+      get: { noteID.wrappedValue != nil },
+      set: { if !$0 { noteID.wrappedValue = nil } }
+    )) {
+      if let id = noteID.wrappedValue {
+        NavigationStack {
+          preview(id)
+        }
+        .presentationBackground(.clear)
+      }
     }
   }
 }

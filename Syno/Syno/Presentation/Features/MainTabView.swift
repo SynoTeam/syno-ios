@@ -9,6 +9,8 @@ import SwiftUI
 
 struct MainTabView: View {
   @State private var selectedTab: AppTab = .contacts
+  /// 검색 탭으로 오기 전에 있던 탭입니다. 검색을 닫으면 이 탭으로 돌아갑니다 (#150).
+  @State private var tabBeforeSearch: AppTab = .contacts
   let userProfile: UserProfile?
   private let container: AppContainer
 
@@ -75,7 +77,8 @@ struct MainTabView: View {
             noteLinkPreviewRepository: container.noteLinkPreviewRepository,
             labelTranslator: container.labelTranslator,
             noteVoiceTranscriber: container.noteVoiceTranscriber,
-            noteVoiceTranscriptRepository: container.noteVoiceTranscriptRepository
+            noteVoiceTranscriptRepository: container.noteVoiceTranscriptRepository,
+            onClose: closeSearch
           )
         }
         .tint(.gray950)
@@ -84,6 +87,20 @@ struct MainTabView: View {
       }
     }
     .tint(.violet500)
+    .onChange(of: selectedTab) { oldTab, newTab in
+      if newTab == .search, oldTab != .search {
+        tabBeforeSearch = oldTab
+      }
+    }
+  }
+
+  /// 검색창을 닫으면 검색 전 탭으로 돌아간다.
+  /// 사용자가 다른 탭을 골라 검색창이 닫힌 경우에는 고른 탭을 그대로 둔다(탭 선택이 먼저 반영되도록 한 박자 늦게 확인).
+  private func closeSearch() {
+    Task { @MainActor in
+      guard selectedTab == .search else { return }
+      selectedTab = tabBeforeSearch
+    }
   }
 }
 

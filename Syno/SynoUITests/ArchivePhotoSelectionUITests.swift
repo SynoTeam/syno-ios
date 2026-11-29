@@ -61,6 +61,36 @@ final class ArchivePhotoSelectionUITests: XCTestCase {
     XCTAssertEqual(app.buttons.matching(identifier: "사진 크게 보기").count, 4, "취소했는데 사진 수가 바뀌었습니다")
   }
 
+  /// 선택 모드에서는 뒤로가기 버튼이 숨겨지므로, 화면을 밀어도 이전 화면으로 빠져나가지 않아야 한다 (#150).
+  @MainActor
+  func testSwipingBackIsBlockedWhileSelecting() throws {
+    openPhotoArchive()
+
+    let firstPhoto = app.buttons.matching(identifier: "사진 크게 보기").firstMatch
+    XCTAssertTrue(firstPhoto.waitForExistence(timeout: 5))
+    firstPhoto.press(forDuration: 1.0)
+    let selectAction = app.buttons["선택하기"]
+    XCTAssertTrue(selectAction.waitForExistence(timeout: 3))
+    selectAction.tap()
+    XCTAssertTrue(app.staticTexts["1개 선택"].waitForExistence(timeout: 3))
+
+    let window = app.windows.firstMatch
+    window.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5))
+      .press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)), withVelocity: .fast, thenHoldForDuration: 0)
+
+    XCTAssertTrue(app.staticTexts["1개 선택"].waitForExistence(timeout: 2), "선택 중인데 밀어서 화면을 빠져나갔습니다")
+
+    // 선택을 끝내면 다시 밀어서 뒤로 갈 수 있다.
+    app.navigationBars.buttons["취소"].tap()
+    XCTAssertTrue(app.staticTexts["1개 선택"].waitForNonExistence(timeout: 3))
+    window.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5))
+      .press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)), withVelocity: .fast, thenHoldForDuration: 0)
+    XCTAssertTrue(
+      app.buttons.matching(identifier: "사진 크게 보기").firstMatch.waitForNonExistence(timeout: 3),
+      "선택을 끝냈는데 밀어서 뒤로 가지 않습니다"
+    )
+  }
+
   /// 노트 탭 → 샘플 채팅 → 아카이브 → 사진 "더 보기"로 이동합니다.
   @MainActor
   private func openPhotoArchive() {

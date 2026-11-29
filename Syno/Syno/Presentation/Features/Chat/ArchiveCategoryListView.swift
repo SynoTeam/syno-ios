@@ -50,6 +50,10 @@ struct ArchiveCategoryListView: View {
           linkGrid
         }
       }
+      // 사진 목록이 검색·삭제로 비어도 열린 미리보기가 닫히지 않게, 항상 있는 목록 영역에 붙인다.
+      .photoPreviewCover(noteID: $photoPreviewNoteID) { noteID in
+        PhotoPreviewView(viewModel: viewModel, noteID: noteID)
+      }
     }
     .safeAreaInset(edge: .bottom) {
       if selection.isActive {
@@ -499,9 +503,6 @@ struct ArchiveCategoryListView: View {
         }
       }
       .padding(16)
-      .photoPreviewCover(noteID: $photoPreviewNoteID) { noteID in
-        PhotoPreviewView(viewModel: viewModel, noteID: noteID)
-      }
     }
   }
 

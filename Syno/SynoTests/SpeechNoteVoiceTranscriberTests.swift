@@ -92,6 +92,15 @@ struct VoiceTranscriptionPipelineTests {
     #expect(calls.recognizer == 1)
   }
 
+  @Test("기기 내 변환 결과가 비었거나 공백뿐이면 예전 방식으로 다시 시도한다", arguments: ["", "  \n "])
+  func analyzerReturnsEmpty(text: String) async throws {
+    let calls = Calls()
+    let result = try await run(analyzer: text, calls: calls)
+
+    #expect(result == "예전 방식 결과")
+    #expect(calls.recognizer == 1)
+  }
+
   @Test("예전 방식이 실패하면 다시 시도하지 않고 실패를 알린다(같은 음성을 서버로 두 번 보내지 않음)")
   func recognizerFailsOnce() async throws {
     let calls = Calls()

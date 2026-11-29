@@ -104,7 +104,7 @@ actor SpeechNoteVoiceTranscriber: NoteVoiceTranscribing {
 /// 어떤 변환기를 어떤 순서로 쓰는지 정합니다 (#148).
 enum VoiceTranscriptionPipeline {
   /// - 기기 내 변환(`analyzer`)을 먼저 시도합니다. 음성을 서버로 보내지 않으므로 음성 인식 권한을 묻지 않습니다.
-  /// - 지원하지 않거나(nil) 실패하면, 권한을 받은 뒤 예전 방식(`recognizer`)을 한 번만 시도합니다.
+  /// - 지원하지 않거나(nil), 결과가 비었거나, 실패하면 권한을 받은 뒤 예전 방식(`recognizer`)을 한 번만 시도합니다.
   /// - 예전 방식의 실패는 다시 시도하지 않습니다. 같은 음성을 서버로 두 번 보내지 않기 위해서입니다.
   static func run(
     analyzer: () async throws -> String?,
@@ -113,7 +113,8 @@ enum VoiceTranscriptionPipeline {
     onAnalyzerFailure: (any Error) -> Void = { _ in }
   ) async throws -> String {
     do {
-      if let text = try await analyzer() {
+      // 빈 결과도 실패로 보고 예전 방식으로 넘어간다(소리가 작거나 모델이 인식하지 못한 경우).
+      if let text = try await analyzer(), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
         return text
       }
     } catch {

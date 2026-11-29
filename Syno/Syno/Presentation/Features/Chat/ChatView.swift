@@ -710,7 +710,7 @@ private struct ChatPresentedModifier<FullText: View, FilePreview: View, PhotoPre
       }
       .destructiveConfirmationAlert(item: deletionAlert)
       .permissionDeniedAlert(deniedPermission)
-      .navigationDestination(item: photoPreviewNoteID) { noteID in
+      .photoPreviewCover(noteID: photoPreviewNoteID) { noteID in
         photoPreviewView(noteID)
       }
       .sheet(isPresented: isShowingVoiceMemoPicker) {

@@ -18,6 +18,8 @@ struct ArchiveCategoryListView: View {
   @State private var selection = ChatSelectionState()
   /// 파일 앱 저장 위치 선택 화면에 넘길 음성 메모 파일입니다 (#144).
   @State private var voiceExport: VoiceMemoExportRequest?
+  /// 모달로 띄울 사진 미리보기입니다 (#150).
+  @State private var photoPreviewNoteID: Note.ID?
 
   private let photoColumns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 4)
   private let linkColumns = Array(repeating: GridItem(.flexible(), spacing: 12), count: 2)
@@ -497,6 +499,9 @@ struct ArchiveCategoryListView: View {
         }
       }
       .padding(16)
+      .photoPreviewCover(noteID: $photoPreviewNoteID) { noteID in
+        PhotoPreviewView(viewModel: viewModel, noteID: noteID)
+      }
     }
   }
 
@@ -554,8 +559,8 @@ struct ArchiveCategoryListView: View {
       .buttonStyle(.plain)
       .accessibilityLabel(selection.isSelected([note.id]) ? "선택된 사진" : "사진 선택")
     } else {
-      NavigationLink {
-        PhotoPreviewView(viewModel: viewModel, noteID: note.id)
+      Button {
+        photoPreviewNoteID = note.id
       } label: {
         photoCell(uiImage)
       }

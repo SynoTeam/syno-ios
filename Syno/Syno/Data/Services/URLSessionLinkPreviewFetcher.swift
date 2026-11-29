@@ -10,7 +10,9 @@ struct URLSessionLinkPreviewFetcher: NoteLinkPreviewFetching {
     let metadata = OpenGraphMetadata(data: data, textEncodingName: response.textEncodingName)
     let title = metadata.value(for: "og:title") ?? metadata.title ?? url.host ?? url.absoluteString
     let siteURL = metadata.value(for: "og:url").flatMap(URL.init(string:)) ?? url
-    let imageURL = metadata.imageURL(relativeTo: siteURL)
+    // 상대 이미지 주소는 실제로 받은 페이지 주소(넘겨받은 뒤 주소) 기준으로 푼다.
+    // og:url은 대표 주소라 모바일 페이지와 호스트가 다를 수 있다. 카드가 여는 주소(siteURL)는 og:url 그대로 둔다.
+    let imageURL = metadata.imageURL(relativeTo: response.url ?? url)
     return NoteLinkPreviewResult(title: title, imageURL: imageURL, siteURL: siteURL)
   }
 }

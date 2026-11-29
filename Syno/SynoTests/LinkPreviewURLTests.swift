@@ -19,6 +19,9 @@ struct LinkPreviewURLTests {
     ("http://example.com", "http://example.com"),
     ("HTTP://Example.com/a", "HTTP://Example.com/a"),
     ("링크 http://example.com/page 확인", "http://example.com/page"),
+    // 앞에 이메일 주소가 있어도 뒤의 웹 주소로 미리보기를 가져온다
+    ("test@naver.com https://example.com", "https://example.com"),
+    ("메일 a@b.com 사이트 naver.com", "https://naver.com"),
   ])
   func previewURL(text: String, expected: String) {
     #expect(LinkPreviewURL.previewURL(in: text)?.absoluteString == expected)

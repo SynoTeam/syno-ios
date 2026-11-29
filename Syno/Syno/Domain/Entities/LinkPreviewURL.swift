@@ -8,12 +8,18 @@ enum LinkPreviewURL {
   /// http 요청을 막아 미리보기를 가져오지 못합니다. 사용자가 http://를 직접 쓰지 않았다면 https로 요청합니다.
   /// 사용자가 직접 쓴 scheme은 https를 지원하지 않는 사이트일 수 있어 바꾸지 않습니다.
   static func previewURL(in text: String) -> URL? {
+    // 이메일(mailto:) 등 웹이 아닌 주소는 건너뛰고, 글 순서대로 첫 웹 주소를 고른다.
     guard
       let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue),
-      let match = detector.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
-      let url = match.url,
-      let scheme = url.scheme?.lowercased(),
-      scheme == "http" || scheme == "https"
+      let (match, url, scheme) = detector
+        .matches(in: text, range: NSRange(text.startIndex..., in: text))
+        .lazy
+        .compactMap({ match -> (NSTextCheckingResult, URL, String)? in
+          guard let url = match.url, let scheme = url.scheme?.lowercased(),
+                scheme == "http" || scheme == "https" else { return nil }
+          return (match, url, scheme)
+        })
+        .first
     else {
       return nil
     }

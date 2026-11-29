@@ -1,3 +1,4 @@
+import ObjectiveC
 import SwiftUI
 import UIKit
 
@@ -26,14 +27,59 @@ private struct SynoBackButtonModifier: ViewModifier {
           }
         }
       }
+      // 뒤로가기 버튼을 숨긴 동안(선택 모드 등)은 밀어서 뒤로 가기도 막는다 (#150).
+      .background(PopGestureBlocker(isBlocked: isHidden))
   }
 }
 
 extension View {
   /// 시스템 뒤로가기 버튼을 숨기고 앱 아이콘의 뒤로가기 버튼을 붙입니다.
-  /// 선택 모드처럼 뒤로가기를 막아야 할 때는 `isHidden`을 `true`로 둡니다.
+  /// 선택 모드처럼 뒤로가기를 막아야 할 때는 `isHidden`을 `true`로 둡니다. 이때 밀어서 뒤로 가기도 막힙니다.
   func synoBackButton(isHidden: Bool = false) -> some View {
     modifier(SynoBackButtonModifier(isHidden: isHidden))
+  }
+}
+
+/// 이 화면이 보이는 동안 내비게이션 컨트롤러의 밀어서 뒤로 가기를 막거나 풉니다.
+private struct PopGestureBlocker: UIViewControllerRepresentable {
+  let isBlocked: Bool
+
+  func makeUIViewController(context: Context) -> Controller {
+    Controller()
+  }
+
+  func updateUIViewController(_ controller: Controller, context: Context) {
+    controller.isBlocked = isBlocked
+  }
+
+  final class Controller: UIViewController {
+    var isBlocked = false {
+      didSet { apply() }
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+      super.viewWillAppear(animated)
+      apply()
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+      super.viewWillDisappear(animated)
+      navigationController?.isPopGestureBlocked = false
+    }
+
+    private func apply() {
+      navigationController?.isPopGestureBlocked = isBlocked
+    }
+  }
+}
+
+private var popGestureBlockedKey: UInt8 = 0
+
+extension UINavigationController {
+  /// 밀어서 뒤로 가기를 잠시 막을지입니다. 뒤로가기 버튼을 숨긴 화면이 켜고 끕니다.
+  fileprivate var isPopGestureBlocked: Bool {
+    get { (objc_getAssociatedObject(self, &popGestureBlockedKey) as? Bool) ?? false }
+    set { objc_setAssociatedObject(self, &popGestureBlockedKey, newValue, .OBJC_ASSOCIATION_RETAIN_NONATOMIC) }
   }
 }
 
@@ -46,7 +92,11 @@ extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
     interactiveContentPopGestureRecognizer?.delegate = self
   }
 
+  /// 시스템이 하던 기본 판단을 대신합니다.
+  /// - 돌아갈 화면이 있을 때만
+  /// - 화면 전환이 진행 중이 아닐 때만(전환 중에 다시 밀면 화면이 꼬임)
+  /// - 뒤로가기 버튼을 숨긴 화면(선택 모드 등)이 아닐 때만
   public func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-    viewControllers.count > 1
+    viewControllers.count > 1 && transitionCoordinator == nil && !isPopGestureBlocked
   }
 }

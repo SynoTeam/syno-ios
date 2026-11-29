@@ -102,6 +102,17 @@ struct PhotoPreviewView: View {
       }
     }
     .tabViewStyle(.page(indexDisplayMode: .never))
+    // 아래로 끄는 동안에는 좌우로 넘어가지 않게 한다(대각선으로 끌 때 사진이 바뀌는 것 방지).
+    .scrollDisabled(dismissDragY != 0)
+    // 다른 기기에서 지금 보던 사진이 지워지면 남은 첫 사진으로 옮기고, 다 지워졌으면 닫는다.
+    .onChange(of: photos.map(\.id)) { _, ids in
+      guard !ids.contains(selectedID) else { return }
+      if let first = ids.first {
+        selectedID = first
+      } else {
+        dismiss()
+      }
+    }
   }
 
   private var thumbnails: some View {

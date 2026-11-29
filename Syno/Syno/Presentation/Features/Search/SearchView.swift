@@ -13,6 +13,9 @@ struct SearchView: View {
   @State private var confirmationAlert: DestructiveConfirmationAlert?
   /// 검색 결과에서 열려 있는 채팅입니다. 열림 상태로 탭바 숨김을 한 번에 제어하려고 들고 있습니다.
   @State private var selectedResult: SearchResult?
+  /// 검색창이 열려 있는지입니다. 사용자가 닫으면(X) 검색 전 탭으로 돌아갑니다 (#150).
+  @State private var isSearchPresented = false
+  private let onClose: () -> Void
   @Environment(\.analytics) private var analytics
   private let noteRepository: any NoteRepository
   private let contactRepository: any ContactRepository
@@ -34,8 +37,10 @@ struct SearchView: View {
     noteLinkPreviewRepository: any NoteLinkPreviewRepository,
     labelTranslator: any LabelTranslating,
     noteVoiceTranscriber: any NoteVoiceTranscribing,
-    noteVoiceTranscriptRepository: any NoteVoiceTranscriptRepository
+    noteVoiceTranscriptRepository: any NoteVoiceTranscriptRepository,
+    onClose: @escaping () -> Void = {}
   ) {
+    self.onClose = onClose
     self.noteRepository = noteRepository
     self.contactRepository = contactRepository
     self.noteImageAnalyzer = noteImageAnalyzer
@@ -81,7 +86,13 @@ struct SearchView: View {
         destination(for: selectedResult)
       }
     }
-    .searchable(text: queryBinding, prompt: "텍스트, 사진, 링크 검색")
+    .searchable(text: queryBinding, isPresented: $isSearchPresented, prompt: "텍스트, 사진, 링크 검색")
+    // 검색 결과 화면으로 이동할 때가 아니라, 사용자가 검색창을 닫았을 때만 이전 탭으로 돌아간다.
+    .onChange(of: isSearchPresented) { wasPresented, isPresented in
+      if wasPresented, !isPresented, selectedResult == nil {
+        onClose()
+      }
+    }
     .searchFocused($isSearchFocused)
     .task {
       // 검색 탭에 들어오면 바로 입력할 수 있도록 검색창에 포커스를 준다.

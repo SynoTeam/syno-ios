@@ -202,8 +202,16 @@ enum FileTransferURL {
   /// 제목이 바뀌어 다른 이름으로 준비하면 그 노트의 예전 이름 파일은 지웁니다.
   /// `overwrite`가 true면 같은 이름·크기의 파일이 있어도 다시 씁니다(복사용 폴더처럼 내용이 바뀌는 경우).
   static func prepare(data: Data, name: String, noteID: Note.ID, overwrite: Bool = false) async -> URL? {
-    let folder = folderURL(forNoteID: noteID)
-    return await Task.detached(priority: .utility) {
+    await writer.write(data: data, name: name, folder: folderURL(forNoteID: noteID), overwrite: overwrite)
+  }
+
+  /// 임시 파일 쓰기를 한 줄로 세웁니다 (#152).
+  /// 채팅을 열 때 공유용으로 미리 만드는 것과 저장하기가 같은 노트 폴더에 동시에 쓰면,
+  /// 한쪽의 "예전 이름 파일 지우기"가 다른 쪽이 쓰는 중인 파일을 지워 실패할 수 있었습니다.
+  private static let writer = Writer()
+
+  private actor Writer {
+    func write(data: Data, name: String, folder: URL, overwrite: Bool) -> URL? {
       let fileManager = FileManager.default
       let url = folder.appendingPathComponent(name)
       if !overwrite,
@@ -222,15 +230,20 @@ enum FileTransferURL {
       } catch {
         return nil
       }
-    }.value
+    }
+
+    func remove(folder: URL, root: URL, noteID: Note.ID) {
+      FileTransferURL.removeFiles(folder: folder, root: root, noteID: noteID)
+    }
   }
 
   /// 노트가 삭제될 때 그 노트를 위해 만들어둔 임시 파일도 같이 정리합니다.
   static func removeTemporaryFile(for noteID: Note.ID) {
     let folder = folderURL(forNoteID: noteID)
     let root = directory
-    Task.detached(priority: .utility) {
-      removeFiles(folder: folder, root: root, noteID: noteID)
+    // 쓰는 중인 파일을 지우지 않도록 쓰기와 같은 줄에서 지운다.
+    Task {
+      await writer.remove(folder: folder, root: root, noteID: noteID)
     }
   }
 

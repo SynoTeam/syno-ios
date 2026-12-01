@@ -35,6 +35,8 @@ struct ChatView: View {
   @State private var filePreviewNoteID: Note.ID?
   /// 파일 앱 저장 위치 선택 화면에 넘길 파일입니다 (#152).
   @State private var fileAppExportURL: URL?
+  /// 임시 파일을 만드는 중입니다. 이 동안 다른 저장하기는 무시해 두 요청이 저장 화면을 덮어쓰지 않게 합니다.
+  @State private var isPreparingFileAppExport = false
   @State private var toastedFailedFileDownloadIds: Set<Note.ID> = []
   @State private var voiceRecorder = VoiceRecorder()
   @FocusState private var isInputFocused: Bool
@@ -540,12 +542,18 @@ struct ChatView: View {
   /// 파일 앱 저장 위치 선택 화면을 띄웁니다. 임시 파일을 만든 뒤 띄웁니다.
   private func saveToFiles(_ note: Note) {
     isInputFocused = false
+    guard !isPreparingFileAppExport, fileAppExportURL == nil else { return }
+    isPreparingFileAppExport = true
     Task {
-      guard let url = await viewModel.fileAppExportURL(for: note) else {
+      defer { isPreparingFileAppExport = false }
+      switch await viewModel.fileAppExportURL(for: note.id) {
+      case let .ready(url):
+        fileAppExportURL = url
+      case .removed:
+        break
+      case .failed:
         toast = Toast(message: "저장할 파일을 준비하지 못했습니다. 잠시 후 다시 시도해주세요.", style: .failure)
-        return
       }
-      fileAppExportURL = url
     }
   }
 

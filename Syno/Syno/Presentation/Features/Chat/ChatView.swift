@@ -33,6 +33,8 @@ struct ChatView: View {
   @State private var fullTextNote: Note?
   @State private var photoPreviewNoteID: Note.ID?
   @State private var filePreviewNoteID: Note.ID?
+  /// 파일 앱 저장 위치 선택 화면에 넘길 파일입니다 (#152).
+  @State private var fileAppExportURL: URL?
   @State private var toastedFailedFileDownloadIds: Set<Note.ID> = []
   @State private var voiceRecorder = VoiceRecorder()
   @FocusState private var isInputFocused: Bool
@@ -107,6 +109,17 @@ struct ChatView: View {
     }
     .background(Color.gray50)
     .toast(item: $toast)
+    .sheet(isPresented: isShowingFileAppExport) {
+      if let fileAppExportURL {
+        DocumentExportPicker(urls: [fileAppExportURL]) { didSave in
+          self.fileAppExportURL = nil
+          if didSave {
+            toast = Toast(message: "파일에 저장되었습니다", style: .success)
+          }
+        }
+        .ignoresSafeArea()
+      }
+    }
     .onChange(of: viewModel.messages.map(\.id)) { _, messageIDs in
       selection.retain(only: Set(messageIDs))
     }
@@ -516,11 +529,28 @@ struct ChatView: View {
       onShowFullText: { fullTextNote = message },
       onShowFile: { filePreviewNoteID = message.id },
       onShowPhoto: { photoPreviewNoteID = message.id },
+      onSaveToFiles: ChatSaveMenu.canSaveToFiles(message) ? { saveToFiles(message) } : nil,
       onRetryTranscription: { Task { await viewModel.retryTranscription(for: message) } },
       onRetryVoiceSend: { Task { await viewModel.retrySend(for: message) } },
       onRetryFileDownload: { viewModel.retryFileDownload(for: message) },
       onRetryFileSend: { viewModel.retrySendFile(for: message) }
     )
+  }
+
+  /// 파일 앱 저장 위치 선택 화면을 띄웁니다. 임시 파일을 만든 뒤 띄웁니다.
+  private func saveToFiles(_ note: Note) {
+    isInputFocused = false
+    Task {
+      guard let url = await viewModel.fileAppExportURL(for: note) else {
+        toast = Toast(message: "저장할 파일을 준비하지 못했습니다. 잠시 후 다시 시도해주세요.", style: .failure)
+        return
+      }
+      fileAppExportURL = url
+    }
+  }
+
+  private var isShowingFileAppExport: Binding<Bool> {
+    Binding(get: { fileAppExportURL != nil }, set: { if !$0 { fileAppExportURL = nil } })
   }
 
   private func photoGroupBubble(for notes: [Note]) -> some View {

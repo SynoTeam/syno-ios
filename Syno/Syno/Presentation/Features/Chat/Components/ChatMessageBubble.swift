@@ -17,6 +17,8 @@ struct ChatMessageActions {
   var onShowFullText: (() -> Void)?
   var onShowFile: (() -> Void)?
   var onShowPhoto: (() -> Void)?
+  /// 파일 앱에 저장합니다. 파일·음성 말풍선에만 줍니다 (#152).
+  var onSaveToFiles: (() -> Void)?
   /// 저장하지 못해 대기 중인 메시지를 다시 저장합니다.
   var onRetryPendingSend: (() -> Void)?
   var onRetryTranscription: (() -> Void)?
@@ -76,6 +78,12 @@ struct ChatMessageBubble: View {
           actions.onCopied?()
         } label: {
           Label("복사하기", icon: .copy)
+        }
+      }
+
+      if let onSaveToFiles = actions.onSaveToFiles {
+        Button(action: onSaveToFiles) {
+          Label("저장하기", icon: .download)
         }
       }
 

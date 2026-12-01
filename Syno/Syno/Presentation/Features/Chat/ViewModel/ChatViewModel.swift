@@ -532,6 +532,14 @@ final class ChatViewModel {
     })
   }
 
+  /// 파일·음성 말풍선을 파일 앱에 저장할 임시 파일입니다. 저장하는 순간에 만듭니다 (#152).
+  func fileAppExportURL(for note: Note) async -> URL? {
+    if note.voiceMemoData != nil {
+      return await voiceMemoTransferURLs(for: [note.id])?.first
+    }
+    return await FileTransferURL.prepare(for: note)
+  }
+
   /// 음성 메모를 파일 앱 저장용 임시 파일로 씁니다. 저장하는 순간에 부르므로 전사로 바뀐 최신 제목이 파일 이름이 됩니다.
   /// 하나라도 준비하지 못하면 nil입니다 (#144).
   /// 파일을 만드는 동안 전사가 끝나 제목이 바뀌면, 바뀐 제목으로 한 번 더 만듭니다.

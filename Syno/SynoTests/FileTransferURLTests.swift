@@ -57,6 +57,24 @@ struct FileTransferURLTests {
     #expect(try Data(contentsOf: url) == Data([2, 2]))
   }
 
+  @Test("같은 노트를 동시에 여러 번 준비해도 모두 성공한다(공유용 미리 준비와 저장하기가 겹치는 경우)")
+  func concurrentPrepare() async throws {
+    let noteID = UUID()
+    defer { FileTransferURL.removeTemporaryFileNow(for: noteID) }
+    let data = Data(repeating: 7, count: 200_000)
+
+    let results = await withTaskGroup(of: URL?.self) { group in
+      for _ in 0..<20 {
+        group.addTask { await FileTransferURL.prepare(data: data, name: "보고서.pdf", noteID: noteID) }
+      }
+      return await group.reduce(into: [URL?]()) { $0.append($1) }
+    }
+
+    #expect(results.allSatisfy { $0 != nil }, "동시에 준비할 때 \(results.filter { $0 == nil }.count)번 실패했습니다")
+    let url = try #require(results.first ?? nil)
+    #expect(try Data(contentsOf: url) == data)
+  }
+
   @Test("노트를 지우면 그 노트의 임시 파일도 지운다")
   func removeDeletesFiles() async throws {
     let noteID = UUID()

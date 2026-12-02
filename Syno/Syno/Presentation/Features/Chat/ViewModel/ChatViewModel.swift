@@ -532,6 +532,24 @@ final class ChatViewModel {
     })
   }
 
+  /// 파일·음성 말풍선을 파일 앱에 저장할 임시 파일입니다. 저장하는 순간에 만듭니다 (#152).
+  /// 길게 누른 시점이 아니라 지금 채팅에 있는 메모로 만들고, 만드는 동안 메모가 지워졌으면 nil입니다.
+  func fileAppExportURL(for noteID: Note.ID) async -> FileAppExportResult {
+    guard let note = messages.first(where: { $0.id == noteID }) else { return .removed }
+    let url: URL?
+    if note.voiceMemoData != nil {
+      url = await voiceMemoTransferURLs(for: [noteID])?.first
+    } else {
+      url = await FileTransferURL.prepare(for: note)
+    }
+    guard containsMessage(noteID) else {
+      // 만드는 동안 지워졌으면 방금 만든 임시 파일도 지운다(쓰기와 같은 줄에서 실행돼 쓰기 뒤에 지워진다).
+      FileTransferURL.removeTemporaryFile(for: noteID)
+      return .removed
+    }
+    return url.map(FileAppExportResult.ready) ?? .failed
+  }
+
   /// 음성 메모를 파일 앱 저장용 임시 파일로 씁니다. 저장하는 순간에 부르므로 전사로 바뀐 최신 제목이 파일 이름이 됩니다.
   /// 하나라도 준비하지 못하면 nil입니다 (#144).
   /// 파일을 만드는 동안 전사가 끝나 제목이 바뀌면, 바뀐 제목으로 한 번 더 만듭니다.
@@ -706,4 +724,12 @@ final class ChatViewModel {
   private func handle(_ error: Error) {
     persistenceError = "메모를 저장하거나 불러오지 못했습니다. 다시 시도해주세요."
   }
+}
+
+/// 파일 앱 저장용 임시 파일 준비 결과입니다 (#152).
+enum FileAppExportResult: Equatable {
+  case ready(URL)
+  /// 준비하는 동안 메모가 지워졌습니다. 아무것도 띄우지 않습니다.
+  case removed
+  case failed
 }

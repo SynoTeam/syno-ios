@@ -165,6 +165,59 @@ struct ChatLinkPreviewBackfillTests {
   }
 }
 
+/// 채팅 말풍선 "저장하기"의 임시 파일 준비 규칙입니다 (#152).
+/// 같은 ChatViewModel 대역을 쓰려고 이 파일에 둡니다.
+@MainActor
+struct ChatFileAppExportTests {
+  private let contact = Contact(name: "홍길동", role: "", company: "")
+
+  private func makeViewModel(notes: [Note]) -> ChatViewModel {
+    ChatViewModel(
+      contact: contact,
+      repository: InMemoryNoteRepository(notes: notes),
+      imageAnalyzer: UnusedImageAnalyzer(),
+      imageAnalysisRepository: EmptyImageAnalysisRepository(),
+      linkPreviewFetcher: LinkPreviewFetcherSpy(result: nil),
+      linkPreviewRepository: LinkPreviewRepositorySpy(),
+      labelTranslator: StaticLabelDictionary(translations: [:]),
+      voiceTranscriber: UnusedVoiceTranscriberStub(),
+      voiceTranscriptRepository: EmptyVoiceTranscriptRepositoryStub()
+    )
+  }
+
+  @Test("음성 메모는 \"제목.확장자\" 이름의 임시 파일로 준비한다")
+  func voiceMemo() async throws {
+    let note = Note(contactId: contact.id, contactName: contact.name, content: "회의", voiceMemoData: Data([1]), voiceMemoDuration: 3)
+    let viewModel = makeViewModel(notes: [note])
+    await viewModel.loadMessages()
+
+    let result = await viewModel.fileAppExportURL(for: note.id)
+
+    guard case let .ready(url) = result else { Issue.record("준비 결과: \(result)"); return }
+    #expect(url.lastPathComponent == "회의.m4a")
+  }
+
+  @Test("파일은 원래 이름의 임시 파일로 준비한다")
+  func file() async throws {
+    let note = Note(contactId: contact.id, contactName: contact.name, content: "a.pdf", fileData: Data([1]), fileName: "보고서.pdf", fileSize: 1)
+    let viewModel = makeViewModel(notes: [note])
+    await viewModel.loadMessages()
+
+    let result = await viewModel.fileAppExportURL(for: note.id)
+
+    guard case let .ready(url) = result else { Issue.record("준비 결과: \(result)"); return }
+    #expect(url.lastPathComponent == "보고서.pdf")
+  }
+
+  @Test("채팅에 없는(지워진) 메모는 준비하지 않는다")
+  func removedNote() async throws {
+    let viewModel = makeViewModel(notes: [])
+    await viewModel.loadMessages()
+
+    #expect(await viewModel.fileAppExportURL(for: UUID()) == .removed)
+  }
+}
+
 // MARK: - Test doubles
 
 /// 요청한 URL을 기록하고, 정해 둔 결과를 돌려줍니다. 결과가 nil이면 실패합니다.

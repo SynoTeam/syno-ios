@@ -542,7 +542,11 @@ final class ChatViewModel {
     } else {
       url = await FileTransferURL.prepare(for: note)
     }
-    guard containsMessage(noteID) else { return .removed }
+    guard containsMessage(noteID) else {
+      // 만드는 동안 지워졌으면 방금 만든 임시 파일도 지운다(쓰기와 같은 줄에서 실행돼 쓰기 뒤에 지워진다).
+      FileTransferURL.removeTemporaryFile(for: noteID)
+      return .removed
+    }
     return url.map(FileAppExportResult.ready) ?? .failed
   }
 

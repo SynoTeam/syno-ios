@@ -17,7 +17,8 @@ concurrency:
 jobs:
   unit-test:
     runs-on: macos-26
-    timeout-minutes: 40
+    # 시뮬레이터 런타임을 내려받아야 하는 러너는 수 분이 더 걸려 여유를 둡니다 (#154).
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
 
@@ -32,6 +33,13 @@ jobs:
           path: SourcePackages
           key: spm-${{ hashFiles('Syno/Syno.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
 
+      # 러너에 따라 iOS 시뮬레이터가 없어 테스트가 exit 70으로 실패하는 경우가 있어, 없으면 내려받고 만듭니다 (#154).
+      - name: 시뮬레이터 준비
+        id: simulator
+        run: |
+          UDID=$(.github/scripts/prepare-simulator.sh 26.2 "iPhone 17")
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+
       # 테스트 호스트 앱이 App Group entitlement를 써야 해서 서명을 끄지 않고 ad-hoc 서명을 씁니다.
       - name: 단위 테스트 (Unit 플랜)
         run: |
@@ -39,7 +47,7 @@ jobs:
             -project Syno/Syno.xcodeproj \
             -scheme Syno \
             -testPlan Unit \
-            -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.2' \
+            -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}" \
             -clonedSourcePackagesDirPath SourcePackages \
             -derivedDataPath DerivedData \
             -resultBundlePath TestResults-Unit.xcresult \
@@ -55,7 +63,7 @@ jobs:
             -project Syno/Syno.xcodeproj \
             -scheme Syno \
             -testPlan UI \
-            -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.2' \
+            -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}" \
             -clonedSourcePackagesDirPath SourcePackages \
             -derivedDataPath DerivedData \
             -resultBundlePath TestResults-UI.xcresult \

@@ -24,10 +24,15 @@ struct ArchiveCategoryListView: View {
   private let photoColumns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 4)
   private let linkColumns = Array(repeating: GridItem(.flexible(), spacing: 12), count: 2)
 
-  init(viewModel: ChatViewModel, startingCategory: ArchiveCategory) {
+  /// 첫 화면에서 음성 메모를 눌러 들어왔을 때 펼쳐 보여 줄 메모입니다 (#156).
+  /// 한 번 펼치면 비운다. 음성 탭은 다른 탭에 갔다 오면 새로 만들어지므로, 기록을 이 화면에 둬야 다시 펼치지 않는다.
+  @State private var pendingFocusedVoiceMemoID: Note.ID?
+
+  init(viewModel: ChatViewModel, startingCategory: ArchiveCategory, focusedVoiceMemoID: Note.ID? = nil) {
     self.viewModel = viewModel
     self.startingCategory = startingCategory
     _selectedCategory = State(initialValue: startingCategory)
+    _pendingFocusedVoiceMemoID = State(initialValue: focusedVoiceMemoID)
   }
 
   var body: some View {
@@ -260,6 +265,8 @@ struct ArchiveCategoryListView: View {
         viewModel: viewModel,
         notes: voiceMemoNotes,
         selection: $selection,
+        initiallyExpandedNoteID: pendingFocusedVoiceMemoID,
+        onInitialExpansionApplied: { pendingFocusedVoiceMemoID = nil },
         onExport: exportVoiceMemos,
         onRequestDelete: requestDelete,
         onToast: { toast = $0 }

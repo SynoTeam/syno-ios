@@ -11,7 +11,9 @@ struct ArchiveView: View {
   @Environment(\.analytics) private var analytics
   @State private var isSearching = false
   @State private var searchText = ""
-  @State private var selectedCategory: ArchiveCategory?
+  @State private var destination: ArchiveDestination?
+  /// 첫 화면 사진을 눌러 모달로 띄울 미리보기입니다 (#156).
+  @State private var photoPreviewNoteID: Note.ID?
 
   private let rowPreviewCount = 3
   private let mediaPreviewCount = 6
@@ -33,7 +35,10 @@ struct ArchiveView: View {
               ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 4) {
                   ForEach(photoNotes.prefix(mediaPreviewCount)) { note in
-                    photoThumbnail(note)
+                    Button { photoPreviewNoteID = note.id } label: { photoThumbnail(note) }
+                      .buttonStyle(.plain)
+                      .accessibilityLabel("사진 크게 보기")
+                      .accessibilityIdentifier("archive.preview.photo")
                   }
                 }
               }
@@ -42,7 +47,10 @@ struct ArchiveView: View {
             sectionCard(icon: .play, title: "음성 메모", category: .voiceMemos, isEmpty: voiceMemoNotes.isEmpty) {
               VStack(alignment: .leading, spacing: 16) {
                 ForEach(voiceMemoNotes.prefix(rowPreviewCount)) { note in
-                  voiceMemoRow(note)
+                  // 음성은 따로 미리보기 화면이 없어, 음성 목록에서 그 메모의 재생 카드를 펼쳐 보여 준다.
+                  Button { destination = .voiceMemo(note.id) } label: { voiceMemoRow(note) }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("archive.preview.voice")
                 }
               }
             }
@@ -50,7 +58,9 @@ struct ArchiveView: View {
             sectionCard(icon: .document, title: "파일", category: .files, isEmpty: fileNotes.isEmpty) {
               VStack(alignment: .leading, spacing: 16) {
                 ForEach(fileNotes.prefix(rowPreviewCount)) { note in
-                  fileRow(note)
+                  Button { destination = .file(note.id) } label: { fileRow(note) }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("archive.preview.file")
                 }
               }
             }
@@ -76,6 +86,9 @@ struct ArchiveView: View {
             message: trimmedSearchText.isEmpty ? "아직 저장된 항목이 없습니다" : "검색 결과가 없습니다"
           )
         }
+      }
+      .photoPreviewCover(noteID: $photoPreviewNoteID) { noteID in
+        PhotoPreviewView(viewModel: viewModel, noteID: noteID)
       }
     }
     .background(Color.gray50)
@@ -103,8 +116,15 @@ struct ArchiveView: View {
         searchText = ""
       }
     }
-    .navigationDestination(item: $selectedCategory) { category in
-      ArchiveCategoryListView(viewModel: viewModel, startingCategory: category)
+    .navigationDestination(item: $destination) { destination in
+      switch destination {
+      case let .category(category):
+        ArchiveCategoryListView(viewModel: viewModel, startingCategory: category)
+      case let .voiceMemo(noteID):
+        ArchiveCategoryListView(viewModel: viewModel, startingCategory: .voiceMemos, focusedVoiceMemoID: noteID)
+      case let .file(noteID):
+        FilePreviewView(viewModel: viewModel, noteID: noteID)
+      }
     }
     .trackScreen("archive")
   }
@@ -142,7 +162,7 @@ struct ArchiveView: View {
           .frame(height: 1)
 
         Button {
-          selectedCategory = category
+          destination = .category(category)
           analytics.track(
             AnalyticsEvent.archiveCategoryOpened,
             properties: [AnalyticsEvent.Property.category: String(describing: category)]
@@ -203,6 +223,8 @@ struct ArchiveView: View {
         .typeStyle(.caption1)
         .foregroundStyle(.gray400)
     }
+    // 행의 빈 곳(Spacer)을 눌러도 열리게 행 전체를 누르는 영역으로 잡는다.
+    .contentShape(Rectangle())
   }
 
   private func fileRow(_ note: Note) -> some View {
@@ -224,6 +246,7 @@ struct ArchiveView: View {
 
       Spacer()
     }
+    .contentShape(Rectangle())
   }
 
   // MARK: - Filtering
@@ -283,6 +306,16 @@ struct ArchiveView: View {
       .sorted { $0.createdAt > $1.createdAt }
   }
 
+}
+
+/// 아카이브 첫 화면에서 이동하는 곳입니다 (#156).
+private enum ArchiveDestination: Hashable {
+  /// "더 보기"로 그 카테고리 전체 목록
+  case category(ArchiveCategory)
+  /// 음성 목록에서 이 메모의 재생 카드를 펼친 상태
+  case voiceMemo(Note.ID)
+  /// 파일 미리보기
+  case file(Note.ID)
 }
 
 /// 아카이브 미리보기 카드의 "더 보기"로 이동할 수 있는 카테고리입니다.

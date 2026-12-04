@@ -85,8 +85,9 @@ final class ArchivePhotoSelectionUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["1개 선택"].waitForNonExistence(timeout: 3))
     window.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5))
       .press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)), withVelocity: .fast, thenHoldForDuration: 0)
+    // 아카이브 첫 화면으로 돌아왔는지 본다. 첫 화면 사진도 "사진 크게 보기"라 사진 버튼으로는 구분할 수 없다 (#156).
     XCTAssertTrue(
-      app.buttons.matching(identifier: "사진 크게 보기").firstMatch.waitForNonExistence(timeout: 3),
+      app.buttons["archive.more.photos"].waitForExistence(timeout: 3),
       "선택을 끝냈는데 밀어서 뒤로 가지 않습니다"
     )
   }

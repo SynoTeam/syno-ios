@@ -9,6 +9,10 @@ struct ArchiveVoiceMemoList: View {
   let viewModel: ChatViewModel
   let notes: [Note]
   @Binding var selection: ChatSelectionState
+  /// 처음 보일 때 펼쳐 둘 메모입니다. 아카이브 첫 화면에서 눌러 들어온 경우입니다 (#156).
+  var initiallyExpandedNoteID: Note.ID?
+  /// 처음 펼치기를 마쳤을 때 불립니다. 부모가 기록을 비워 다시 펼치지 않게 합니다.
+  var onInitialExpansionApplied: () -> Void = {}
   /// 파일 앱으로 저장합니다.
   let onExport: ([Note]) -> Void
   let onRequestDelete: (Note) -> Void
@@ -21,14 +25,28 @@ struct ArchiveVoiceMemoList: View {
   private var noteIDs: [Note.ID] { notes.map(\.id) }
 
   var body: some View {
-    LazyVStack(alignment: .leading, spacing: 0) {
-      ForEach(notes) { note in
-        if expandedNoteID == note.id, !selection.isActive {
-          playerCard(note)
-            .contextMenu { contextMenu(for: note) }
-        } else {
-          row(note)
+    ScrollViewReader { proxy in
+      LazyVStack(alignment: .leading, spacing: 0) {
+        ForEach(notes) { note in
+          Group {
+            if expandedNoteID == note.id, !selection.isActive {
+              playerCard(note)
+                .contextMenu { contextMenu(for: note) }
+            } else {
+              row(note)
+            }
+          }
+          .id(note.id)
         }
+      }
+      // 첫 화면에서 누른 메모를 펼치고 그 위치로 스크롤한다. 목록은 오래된 순이라 최근 메모는 아래쪽에 있다.
+      .onAppear {
+        guard let id = initiallyExpandedNoteID else { return }
+        onInitialExpansionApplied()
+        // 검색·삭제로 목록에 없으면 펼치지 않는다.
+        guard notes.contains(where: { $0.id == id }) else { return }
+        expandedNoteID = id
+        Task { @MainActor in proxy.scrollTo(id, anchor: .center) }
       }
     }
     .padding(.horizontal, 16)

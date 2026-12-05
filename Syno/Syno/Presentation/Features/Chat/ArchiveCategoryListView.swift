@@ -43,8 +43,6 @@ struct ArchiveCategoryListView: View {
 
       ScrollView {
         switch selectedCategory {
-        case .text:
-          textList
         case .photos:
           photoGrid
         case .voiceMemos:
@@ -143,14 +141,6 @@ struct ArchiveCategoryListView: View {
     searchText.trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
-  private var textNotes: [Note] {
-    var notes = viewModel.messages.filter { $0.imageData == nil && $0.voiceMemoData == nil && $0.fileName == nil }
-    if !trimmedSearchText.isEmpty {
-      notes = notes.filter { viewModel.matches($0, searchText: trimmedSearchText) }
-    }
-    return notes.sorted { $0.createdAt < $1.createdAt }
-  }
-
   /// 지금 사진 목록에 보이는 사진입니다(검색 결과 반영).
   private var visiblePhotoIDs: Set<Note.ID> {
     Set(photoSections.flatMap { $0.messages.map(\.id) })
@@ -210,51 +200,6 @@ struct ArchiveCategoryListView: View {
       guard !trimmedSearchText.isEmpty else { return true }
       return (note.fileName ?? note.content).localizedStandardContains(trimmedSearchText)
     }.sorted { $0.createdAt < $1.createdAt }
-  }
-
-  @ViewBuilder private var textList: some View {
-    if textNotes.isEmpty {
-      archiveEmptyState(image: trimmedSearchText.isEmpty ? .emptyText : .emptyTextSearch, message: trimmedSearchText.isEmpty ? "채팅창에 텍스트를 전송하면\n확인 가능합니다." : "검색 결과가 없습니다")
-    } else {
-      LazyVStack(alignment: .leading, spacing: 16) {
-        ForEach(textNotes) { note in
-          VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-              Image(.logo)
-                .profileImage(data: note.profileImageData, size: 32)
-
-              Text(ArchiveFormatters.contactNameText(note.contactName))
-                .typeStyle(.subheadlineEmphasized)
-                .foregroundStyle(.gray950)
-
-              Spacer()
-
-              Text(note.clockTimeText)
-                .typeStyle(.caption1)
-                .foregroundStyle(.gray400)
-            }
-
-            Text(note.content)
-              .typeStyle(.footnote)
-              .foregroundStyle(.gray600)
-              .lineLimit(3)
-              .truncationMode(.tail)
-          }
-          .padding(16)
-          .background(.gray50)
-          .clipShape(RoundedRectangle(cornerRadius: 16))
-          .contextMenu {
-            Button {
-              UIPasteboard.general.string = note.content
-            } label: {
-              Label("복사하기", icon: .copy)
-            }
-            Button(role: .destructive) { requestDelete(note) } label: { Label("삭제하기", destructiveIcon: .trash) }
-          }
-        }
-      }
-      .padding(16)
-    }
   }
 
   @ViewBuilder private var voiceMemoGrid: some View {

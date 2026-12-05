@@ -23,14 +23,6 @@ struct ArchiveView: View {
       ScrollView {
         if hasAnyResults {
           VStack(spacing: 16) {
-            sectionCard(icon: .messageFilled, title: "텍스트", category: .text, isEmpty: textNotes.isEmpty) {
-              VStack(alignment: .leading, spacing: 20) {
-                ForEach(textNotes.prefix(rowPreviewCount)) { note in
-                  textRow(note)
-                }
-              }
-            }
-
             sectionCard(icon: .image, title: "사진", category: .photos, isEmpty: photoNotes.isEmpty) {
               ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 4) {
@@ -182,13 +174,6 @@ struct ArchiveView: View {
     }
   }
 
-  /// 노트 목록과 같은 행 내용을 쓰고, 이름은 14자에서 말줄임하며 검색어를 강조한다 (#142).
-  private func textRow(_ note: Note) -> some View {
-    var displayNote = note
-    displayNote.contactName = ArchiveFormatters.contactNameText(note.contactName)
-    return NoteRowContent(note: displayNote, highlightQuery: trimmedSearchText.isEmpty ? nil : trimmedSearchText)
-  }
-
   private func photoThumbnail(_ note: Note) -> some View {
     Group {
       if let imageData = note.imageData, let uiImage = UIImage(data: imageData) {
@@ -256,14 +241,7 @@ struct ArchiveView: View {
   }
 
   private var hasAnyResults: Bool {
-    !textNotes.isEmpty || !photoNotes.isEmpty || !voiceMemoNotes.isEmpty || !fileNotes.isEmpty || !linkNotes.isEmpty
-  }
-
-  private var textNotes: [Note] {
-    viewModel.messages
-      .filter { $0.imageData == nil && $0.voiceMemoData == nil && $0.fileName == nil }
-      .filter { trimmedSearchText.isEmpty || viewModel.matches($0, searchText: trimmedSearchText) }
-      .sorted { $0.createdAt > $1.createdAt }
+    !photoNotes.isEmpty || !voiceMemoNotes.isEmpty || !fileNotes.isEmpty || !linkNotes.isEmpty
   }
 
   private var photoNotes: [Note] {
@@ -319,8 +297,8 @@ private enum ArchiveDestination: Hashable {
 }
 
 /// 아카이브 미리보기 카드의 "더 보기"로 이동할 수 있는 카테고리입니다.
+/// 텍스트는 채팅과 채팅 검색에서 보므로 아카이브에 두지 않습니다 (#158).
 enum ArchiveCategory: CaseIterable, Hashable {
-  case text
   case photos
   case voiceMemos
   case files
@@ -328,7 +306,6 @@ enum ArchiveCategory: CaseIterable, Hashable {
 
   var title: String {
     switch self {
-    case .text: "텍스트"
     case .photos: "사진"
     case .voiceMemos: "음성"
     case .files: "파일"
@@ -342,16 +319,6 @@ enum ArchiveFormatters {
   static func dayText(for date: Date) -> String {
     let isCurrentYear = Calendar.current.isDate(date, equalTo: Date(), toGranularity: .year)
     return (isCurrentYear ? monthDayFormatter : yearMonthDayFormatter).string(from: date)
-  }
-
-  /// 텍스트 목록의 이름입니다. 14자를 넘으면 앞 14자 뒤에 "…"를 붙입니다 (#142).
-  /// 화면에 보이는 글자 단위로 세므로 이모지나 결합 문자가 중간에서 잘리지 않습니다.
-  static func contactNameText(_ name: String) -> String {
-    let limit = 14
-    guard name.count > limit else {
-      return name
-    }
-    return String(name.prefix(limit)) + "…"
   }
 
   static func durationText(_ duration: TimeInterval?) -> String {

@@ -2,7 +2,8 @@ import Foundation
 
 struct URLSessionLinkPreviewFetcher: NoteLinkPreviewFetching {
   func fetchPreview(for url: URL) async throws -> NoteLinkPreviewResult {
-    let (data, response) = try await URLSession.shared.data(from: url)
+    // 미리보기가 나오는 주소로 바꿔 요청한다(네이버 블로그 PC 글 → 모바일 글). 카드 기본 주소는 원래 주소다.
+    let (data, response) = try await URLSession.shared.data(from: LinkPreviewURL.requestURL(for: url))
     guard let response = response as? HTTPURLResponse, 200..<400 ~= response.statusCode else {
       throw URLError(.badServerResponse)
     }

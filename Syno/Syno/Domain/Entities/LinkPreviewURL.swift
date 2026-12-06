@@ -33,4 +33,27 @@ enum LinkPreviewURL {
     components?.scheme = "https"
     return components?.url ?? url
   }
+
+  /// 미리보기를 가져올 때 실제로 요청할 주소입니다. 채팅에 보이는 주소와 카드가 여는 주소는 바꾸지 않습니다.
+  ///
+  /// PC용 네이버 블로그 글(`blog.naver.com/{아이디}/{글번호}`)은 본문이 iframe 안에 있어 바깥 페이지에
+  /// og:title·og:image가 없습니다. 같은 글의 모바일 주소(`m.blog.naver.com/{아이디}/{글번호}`)로 요청합니다 (#161).
+  /// 모바일 페이지의 og:url은 원래 PC 주소라 카드가 여는 주소도 그대로입니다.
+  static func requestURL(for url: URL) -> URL {
+    // 사용자 정보·포트가 붙은 주소는 다른 호스트로 넘기지 않도록 바꾸지 않는다.
+    guard url.host?.lowercased() == "blog.naver.com",
+          url.user == nil, url.password == nil, url.port == nil,
+          var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+    else { return url }
+    let segments = components.path.split(separator: "/", omittingEmptySubsequences: true)
+    guard segments.count == 2,
+          !segments[0].contains("."),
+          segments[1].allSatisfy({ $0.isASCII && $0.isNumber })
+    else { return url }
+    components.scheme = "https"
+    components.host = "m.blog.naver.com"
+    components.path = "/\(segments[0])/\(segments[1])"
+    return components.url ?? url
+  }
 }
+

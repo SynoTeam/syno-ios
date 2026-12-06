@@ -18,7 +18,7 @@ protocol VoiceMemoAudioPlaying: AnyObject {
   func seek(to time: TimeInterval)
 }
 
-/// 아카이브 음성 목록에서 한 번에 한 메모만 재생하도록 관리합니다 (#144).
+/// 아카이브 음성 목록과 음성 미리보기 화면에서 한 번에 한 메모만 재생하도록 관리합니다 (#144, #160).
 /// 화면은 메모 ID로 재생 여부와 경과 시간만 읽습니다.
 @MainActor
 @Observable
@@ -38,7 +38,7 @@ final class VoiceMemoPlaybackController {
   }
 
   /// 앱에서는 `AVAudioPlayer`로 재생합니다.
-  /// 아카이브 음성 탭 화면만 쓰는 재생 상태라 화면이 `@State`로 직접 만듭니다(생성자 주입 규칙의 예외).
+  /// 화면 하나만 쓰는 재생 상태라 화면이 `@State`로 직접 만듭니다(생성자 주입 규칙의 예외).
   /// 저장·데이터 접근은 하지 않고, 테스트는 `init(makePlayer:)`로 대역 플레이어를 넣습니다.
   convenience init() {
     self.init(makePlayer: { try AVVoiceMemoAudioPlayer(data: $0) })

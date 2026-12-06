@@ -526,10 +526,14 @@ final class ChatViewModel {
   /// 글은 공유할 앱을 고른 순간에 이어 붙이므로, 선택을 바꿀 때마다 긴 글을 다시 만들지 않습니다.
   func voiceMemoShareItem(for notes: [Note]) -> VoiceMemoShareItem {
     VoiceMemoShareItem(entries: notes.map { note in
-      let transcript: String?
-      if case let .transcribed(result) = voiceMemoStates[note.id] { transcript = result.text } else { transcript = nil }
-      return VoiceMemoShareEntry(title: note.content, transcript: transcript)
+      VoiceMemoShareEntry(title: note.content, transcript: voiceMemoTranscript(for: note.id))
     })
+  }
+
+  /// 변환이 끝난 음성 메모의 텍스트입니다. 아직 변환하지 않았거나 실패했으면 nil입니다.
+  func voiceMemoTranscript(for noteID: Note.ID) -> String? {
+    guard case let .transcribed(result) = voiceMemoStates[noteID] else { return nil }
+    return result.text
   }
 
   /// 파일·음성 말풍선을 파일 앱에 저장할 임시 파일입니다. 저장하는 순간에 만듭니다 (#152).

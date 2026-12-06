@@ -1,18 +1,14 @@
 import SwiftUI
-import UIKit
-import UniformTypeIdentifiers
 
 /// 아카이브 "음성" 탭의 목록입니다 (#144).
 /// 행을 누르면 그 자리에서 재생 카드가 펼쳐지고, 길게 누르면 복사·공유·선택·삭제 메뉴가 나옵니다.
+/// 여러 메모를 연달아 듣는 곳이라 미리보기 화면으로 가지 않고 목록 안에서 재생합니다.
+/// 아카이브 첫 화면과 채팅에서 누르면 음성 미리보기 화면(VoiceMemoPreviewView)이 열립니다 (#160).
 /// 선택 모드의 제목·하단 바는 목록 화면(ArchiveCategoryListView)이 그리고, 여기서는 행 선택만 바꿉니다.
 struct ArchiveVoiceMemoList: View {
   let viewModel: ChatViewModel
   let notes: [Note]
   @Binding var selection: ChatSelectionState
-  /// 처음 보일 때 펼쳐 둘 메모입니다. 아카이브 첫 화면에서 눌러 들어온 경우입니다 (#156).
-  var initiallyExpandedNoteID: Note.ID?
-  /// 처음 펼치기를 마쳤을 때 불립니다. 부모가 기록을 비워 다시 펼치지 않게 합니다.
-  var onInitialExpansionApplied: () -> Void = {}
   /// 파일 앱으로 저장합니다.
   let onExport: ([Note]) -> Void
   let onRequestDelete: (Note) -> Void
@@ -25,28 +21,14 @@ struct ArchiveVoiceMemoList: View {
   private var noteIDs: [Note.ID] { notes.map(\.id) }
 
   var body: some View {
-    ScrollViewReader { proxy in
-      LazyVStack(alignment: .leading, spacing: 0) {
-        ForEach(notes) { note in
-          Group {
-            if expandedNoteID == note.id, !selection.isActive {
-              playerCard(note)
-                .contextMenu { contextMenu(for: note) }
-            } else {
-              row(note)
-            }
-          }
-          .id(note.id)
+    LazyVStack(alignment: .leading, spacing: 0) {
+      ForEach(notes) { note in
+        if expandedNoteID == note.id, !selection.isActive {
+          playerCard(note)
+            .contextMenu { contextMenu(for: note) }
+        } else {
+          row(note)
         }
-      }
-      // 첫 화면에서 누른 메모를 펼치고 그 위치로 스크롤한다. 목록은 오래된 순이라 최근 메모는 아래쪽에 있다.
-      .onAppear {
-        guard let id = initiallyExpandedNoteID else { return }
-        onInitialExpansionApplied()
-        // 검색·삭제로 목록에 없으면 펼치지 않는다.
-        guard notes.contains(where: { $0.id == id }) else { return }
-        expandedNoteID = id
-        Task { @MainActor in proxy.scrollTo(id, anchor: .center) }
       }
     }
     .padding(.horizontal, 16)
@@ -140,29 +122,8 @@ struct ArchiveVoiceMemoList: View {
     }
   }
 
-  /// 음성 파일을 이름이 붙은 파일로 복사합니다. 메시지·메일·파일 앱처럼 파일을 받는 곳에는 음성 파일이,
-  /// 글만 받는 입력창에는 변환 텍스트가 붙여 넣어집니다.
-  /// 오디오 데이터만 복사하면 이름·형식 정보가 없어 대부분의 앱이 붙여넣기를 받지 않습니다.
-  /// 파일은 붙여 넣는 순간에 임시 파일로 만들어 넘깁니다.
-  /// 복사한 내용은 다른 앱처럼 원본 메모를 지운 뒤에도 붙여 넣을 수 있습니다. 대신 노트 폴더가 아닌
-  /// 복사 전용 폴더에 만들어, 지운 메모의 임시 파일이 다시 생기지 않고 복사할 때마다 앞의 파일은 지워집니다.
   private func copyAudio(_ note: Note) {
-    guard let data = note.voiceMemoData else { return }
-    let item = VoiceMemoTransferItem(note: note)
-    let type = UTType(filenameExtension: VoiceMemoExport.fileExtension(for: data)) ?? .audio
-    let provider = NSItemProvider()
-    provider.suggestedName = (item.fileName as NSString).deletingPathExtension
-    provider.registerFileRepresentation(forTypeIdentifier: type.identifier, fileOptions: [], visibility: .all) { completion in
-      Task {
-        let url = await FileTransferURL.prepare(data: item.audioData, name: item.fileName, noteID: FileTransferURL.clipboardFolderID, overwrite: true)
-        completion(url, false, url == nil ? CocoaError(.fileWriteUnknown) : nil)
-      }
-      return nil
-    }
-    if case let .transcribed(result) = viewModel.voiceMemoStates[note.id], !result.text.isEmpty {
-      provider.registerObject(result.text as NSString, visibility: .all)
-    }
-    UIPasteboard.general.setItemProviders([provider], localOnly: false, expirationDate: nil)
+    guard VoiceMemoPasteboard.copy(note, transcript: viewModel.voiceMemoTranscript(for: note.id)) else { return }
     onToast(Toast(message: "음성 메모를 복사했습니다", style: .success))
   }
 

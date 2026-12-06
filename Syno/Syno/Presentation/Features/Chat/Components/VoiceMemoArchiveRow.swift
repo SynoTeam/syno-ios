@@ -27,13 +27,15 @@ struct VoiceMemoArchiveRow: View {
   }
 }
 
-/// 음성 행을 눌렀을 때 펼쳐지는 재생 카드입니다. 진행 막대, 시간, 변환 텍스트(모달)·재생·파일에 저장 버튼이 있습니다 (#144).
+/// 음성 재생 카드입니다. 진행 막대, 시간, 변환 텍스트(모달)·재생·파일에 저장 버튼이 있습니다.
+/// 음성 목록에서 행을 눌러 펼칠 때와 음성 미리보기 화면에서 씁니다 (#144, #160).
 struct VoiceMemoPlayerCard: View {
   let note: Note
   let isPlaying: Bool
   /// 재생 위치는 플레이어에서 바로 읽습니다. 재생 중에만 주기적으로 다시 읽어 막대를 움직입니다.
   let elapsed: () -> TimeInterval
-  let onCollapse: () -> Void
+  /// 제목을 눌러 접습니다. 목록에서만 주고, 미리보기 화면에서는 nil이라 접히지 않습니다.
+  var onCollapse: (() -> Void)?
   let onTogglePlayback: () -> Void
   /// 진행 막대를 누르거나 끈 위치(초)로 옮깁니다.
   let onSeek: (TimeInterval) -> Void
@@ -51,23 +53,14 @@ struct VoiceMemoPlayerCard: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      // 제목 부분을 다시 누르면 접는다.
-      Button(action: onCollapse) {
-        VStack(alignment: .leading, spacing: 4) {
-          Text(note.content)
-            .typeStyle(.bodyEmphasized)
-            .foregroundStyle(.gray950)
-            .lineLimit(1)
-            .truncationMode(.tail)
-          Text(ArchiveFormatters.dayText(for: note.createdAt))
-            .typeStyle(.subheadline)
-            .foregroundStyle(.gray500)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
+      if let onCollapse {
+        // 제목 부분을 다시 누르면 접는다.
+        Button(action: onCollapse) { header }
+          .buttonStyle(.plain)
+          .accessibilityLabel("\(note.content) 접기")
+      } else {
+        header
       }
-      .buttonStyle(.plain)
-      .accessibilityLabel("\(note.content) 접기")
 
       // 재생 중에는 화면 주사율마다 다시 그려 막대가 끊기지 않고 부드럽게 움직인다.
       TimelineView(.animation(paused: !isPlaying)) { _ in
@@ -82,6 +75,21 @@ struct VoiceMemoPlayerCard: View {
     }
     .padding(16)
     .background(.gray50, in: RoundedRectangle(cornerRadius: 20))
+  }
+
+  private var header: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      Text(note.content)
+        .typeStyle(.bodyEmphasized)
+        .foregroundStyle(.gray950)
+        .lineLimit(1)
+        .truncationMode(.tail)
+      Text(ArchiveFormatters.dayText(for: note.createdAt))
+        .typeStyle(.subheadline)
+        .foregroundStyle(.gray500)
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .contentShape(Rectangle())
   }
 
   private func progress(elapsed: TimeInterval) -> some View {

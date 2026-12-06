@@ -39,7 +39,6 @@ struct ArchiveView: View {
             sectionCard(icon: .play, title: "음성 메모", category: .voiceMemos, isEmpty: voiceMemoNotes.isEmpty) {
               VStack(alignment: .leading, spacing: 16) {
                 ForEach(voiceMemoNotes.prefix(rowPreviewCount)) { note in
-                  // 음성은 따로 미리보기 화면이 없어, 음성 목록에서 그 메모의 재생 카드를 펼쳐 보여 준다.
                   Button { destination = .voiceMemo(note.id) } label: { voiceMemoRow(note) }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("archive.preview.voice")
@@ -113,7 +112,7 @@ struct ArchiveView: View {
       case let .category(category):
         ArchiveCategoryListView(viewModel: viewModel, startingCategory: category)
       case let .voiceMemo(noteID):
-        ArchiveCategoryListView(viewModel: viewModel, startingCategory: .voiceMemos, focusedVoiceMemoID: noteID)
+        VoiceMemoPreviewView(viewModel: viewModel, noteID: noteID)
       case let .file(noteID):
         FilePreviewView(viewModel: viewModel, noteID: noteID)
       }
@@ -290,7 +289,7 @@ struct ArchiveView: View {
 private enum ArchiveDestination: Hashable {
   /// "더 보기"로 그 카테고리 전체 목록
   case category(ArchiveCategory)
-  /// 음성 목록에서 이 메모의 재생 카드를 펼친 상태
+  /// 음성 미리보기 (#160)
   case voiceMemo(Note.ID)
   /// 파일 미리보기
   case file(Note.ID)

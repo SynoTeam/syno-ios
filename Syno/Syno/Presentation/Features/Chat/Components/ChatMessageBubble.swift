@@ -366,17 +366,16 @@ struct LinkPreviewCard: View {
           .frame(height: height.map { $0 - Self.textAreaHeight } ?? 120)
           .overlay {
             if let imageURL = preview.imageURL {
-              AsyncImage(url: imageURL) { image in
+              // 실패하면 다시 시도하고, 끝내 불러오지 못하면 빈 회색 대신 링크 아이콘을 보여 준다 (#161).
+              RemoteImage(url: imageURL) { image in
                 image.resizable().aspectRatio(contentMode: .fill)
               } placeholder: {
                 Color.gray100
+              } failure: {
+                linkIcon
               }
             } else {
-              Image(.link)
-                .resizable()
-                .renderingMode(.template)
-                .frame(width: 28, height: 28)
-                .foregroundStyle(.gray400)
+              linkIcon
             }
           }
           .clipped()
@@ -402,6 +401,14 @@ struct LinkPreviewCard: View {
       .clipShape(RoundedRectangle(cornerRadius: 16))
     }
     .buttonStyle(.plain)
+  }
+
+  private var linkIcon: some View {
+    Image(.link)
+      .resizable()
+      .renderingMode(.template)
+      .frame(width: 28, height: 28)
+      .foregroundStyle(.gray400)
   }
 }
 

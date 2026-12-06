@@ -33,6 +33,7 @@ struct ChatView: View {
   @State private var fullTextNote: Note?
   @State private var photoPreviewNoteID: Note.ID?
   @State private var filePreviewNoteID: Note.ID?
+  @State private var voicePreviewNoteID: Note.ID?
   /// 파일 앱 저장 위치 선택 화면에 넘길 파일입니다 (#152).
   @State private var fileAppExportURL: URL?
   /// 임시 파일을 만드는 중입니다. 이 동안 다른 저장하기는 무시해 두 요청이 저장 화면을 덮어쓰지 않게 합니다.
@@ -211,6 +212,7 @@ struct ChatView: View {
       clearPersistenceError: viewModel.clearPersistenceError,
       fullTextNote: $fullTextNote,
       filePreviewNoteID: $filePreviewNoteID,
+      voicePreviewNoteID: $voicePreviewNoteID,
       deletionAlert: $deletionAlert,
       deniedPermission: $deniedPermission,
       photoPreviewNoteID: $photoPreviewNoteID,
@@ -218,7 +220,8 @@ struct ChatView: View {
       onPickVoiceMemo: { url in Task { await viewModel.sendVoiceMemoFile(url: url) } },
       fullTextView: { note in fullTextView(for: note) },
       filePreviewView: { noteID in FilePreviewView(viewModel: viewModel, noteID: noteID) },
-      photoPreviewView: { noteID in PhotoPreviewView(viewModel: viewModel, noteID: noteID) }
+      photoPreviewView: { noteID in PhotoPreviewView(viewModel: viewModel, noteID: noteID) },
+      voicePreviewView: { noteID in VoiceMemoPreviewView(viewModel: viewModel, noteID: noteID) }
     )
   }
 
@@ -531,6 +534,7 @@ struct ChatView: View {
       onShowFullText: { fullTextNote = message },
       onShowFile: { filePreviewNoteID = message.id },
       onShowPhoto: { photoPreviewNoteID = message.id },
+      onShowVoiceMemo: { voicePreviewNoteID = message.id },
       onSaveToFiles: ChatSaveMenu.canSaveToFiles(message) ? { saveToFiles(message) } : nil,
       onRetryTranscription: { Task { await viewModel.retryTranscription(for: message) } },
       onRetryVoiceSend: { Task { await viewModel.retrySend(for: message) } },
@@ -716,13 +720,14 @@ private struct ChatDateDivider: View {
 }
 
 /// ChatView의 body가 길어져 타입 체크가 느려지지 않도록 시트와 알럿 관련 modifier를 따로 묶었습니다.
-private struct ChatPresentedModifier<FullText: View, FilePreview: View, PhotoPreview: View>: ViewModifier {
+private struct ChatPresentedModifier<FullText: View, FilePreview: View, PhotoPreview: View, VoicePreview: View>: ViewModifier {
   let loadMessages: () async -> Void
   let persistenceError: Binding<Bool>
   let persistenceErrorMessage: String
   let clearPersistenceError: () -> Void
   let fullTextNote: Binding<Note?>
   let filePreviewNoteID: Binding<Note.ID?>
+  let voicePreviewNoteID: Binding<Note.ID?>
   let deletionAlert: Binding<DestructiveConfirmationAlert?>
   let deniedPermission: Binding<PermissionKind?>
   let photoPreviewNoteID: Binding<Note.ID?>
@@ -731,6 +736,7 @@ private struct ChatPresentedModifier<FullText: View, FilePreview: View, PhotoPre
   let fullTextView: (Note) -> FullText
   let filePreviewView: (Note.ID) -> FilePreview
   let photoPreviewView: (Note.ID) -> PhotoPreview
+  let voicePreviewView: (Note.ID) -> VoicePreview
 
   func body(content: Content) -> some View {
     content
@@ -745,6 +751,9 @@ private struct ChatPresentedModifier<FullText: View, FilePreview: View, PhotoPre
       }
       .navigationDestination(item: filePreviewNoteID) { noteID in
         filePreviewView(noteID)
+      }
+      .navigationDestination(item: voicePreviewNoteID) { noteID in
+        voicePreviewView(noteID)
       }
       .destructiveConfirmationAlert(item: deletionAlert)
       .permissionDeniedAlert(deniedPermission)

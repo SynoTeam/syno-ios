@@ -1,6 +1,6 @@
 import XCTest
 
-/// 아카이브 첫 화면에서 항목을 눌러 바로 여는 동작을 고정합니다 (#156).
+/// 아카이브 첫 화면에서 항목을 눌러 바로 여는 동작을 고정합니다 (#156, #160).
 /// 샘플 채팅에는 사진 4장과 변환 텍스트가 있는 음성 메모 3개가 있습니다(UITestFixtureSeeder). 파일은 없습니다.
 final class ArchivePreviewTapUITests: XCTestCase {
   private var app: XCUIApplication!
@@ -24,7 +24,7 @@ final class ArchivePreviewTapUITests: XCTestCase {
   }
 
   @MainActor
-  func testTappingVoiceMemoOpensListWithCardExpanded() throws {
+  func testTappingVoiceMemoOpensPreview() throws {
     openArchive()
 
     let voiceMemo = app.buttons.matching(identifier: "archive.preview.voice").firstMatch
@@ -34,29 +34,31 @@ final class ArchivePreviewTapUITests: XCTestCase {
     let tappedDate = try XCTUnwrap(dateText(in: voiceMemo.label), "음성 행에서 날짜를 읽지 못했습니다: \(voiceMemo.label)")
     voiceMemo.tap()
 
-    // 음성 목록으로 이동하고, 누른 그 메모의 재생 카드가 펼쳐져 보인다.
-    XCTAssertTrue(app.buttons["재생"].waitForExistence(timeout: 5), "재생 카드가 펼쳐지지 않았습니다")
-    XCTAssertTrue(app.buttons["재생"].isHittable, "펼친 재생 카드가 화면에 보이지 않습니다")
-    let card = app.otherElements["archive.voice.card"]
-    XCTAssertTrue(card.staticTexts[tappedDate].exists, "누른 메모(\(tappedDate))가 아닌 다른 메모가 펼쳐졌습니다")
-    XCTAssertEqual(app.buttons.matching(identifier: "archive.voice.row").count, 2)
+    // 음성 목록을 거치지 않고 누른 그 메모의 미리보기 화면이 열린다 (#160).
+    XCTAssertTrue(app.staticTexts["미리보기"].waitForExistence(timeout: 5), "음성 미리보기 화면이 열리지 않았습니다")
+    XCTAssertTrue(app.buttons["재생"].exists)
+    XCTAssertTrue(app.staticTexts[tappedDate].exists, "누른 메모(\(tappedDate))가 아닌 다른 메모가 열렸습니다")
+    XCTAssertFalse(app.buttons.matching(identifier: "archive.voice.row").firstMatch.exists, "음성 목록으로 이동했습니다")
   }
 
-  /// 처음 한 번만 펼친다. 다른 탭에 갔다 돌아오면 다시 펼치지 않는다.
   @MainActor
-  func testFocusedVoiceMemoIsNotReexpandedAfterSwitchingTabs() throws {
+  func testDeletingFromVoicePreviewReturnsToArchive() throws {
     openArchive()
-    let voiceMemo = app.buttons.matching(identifier: "archive.preview.voice").firstMatch
-    if !voiceMemo.waitForExistence(timeout: 3) || !voiceMemo.isHittable { app.swipeUp() }
-    voiceMemo.tap()
-    XCTAssertTrue(app.buttons["재생"].waitForExistence(timeout: 5))
+    let voiceMemos = app.buttons.matching(identifier: "archive.preview.voice")
+    if !voiceMemos.firstMatch.waitForExistence(timeout: 3) || !voiceMemos.firstMatch.isHittable { app.swipeUp() }
+    XCTAssertEqual(voiceMemos.count, 3)
+    voiceMemos.firstMatch.tap()
 
-    app.buttons["사진"].tap()
-    app.buttons["음성"].tap()
+    let deleteButton = app.buttons["음성 메모 삭제"]
+    XCTAssertTrue(deleteButton.waitForExistence(timeout: 5))
+    deleteButton.tap()
+    let confirm = app.buttons["삭제"]
+    XCTAssertTrue(confirm.waitForExistence(timeout: 3), "삭제 확인창이 뜨지 않았습니다")
+    confirm.tap()
 
-    XCTAssertTrue(app.buttons.matching(identifier: "archive.voice.row").firstMatch.waitForExistence(timeout: 3))
-    XCTAssertFalse(app.buttons["재생"].exists, "다른 탭에 갔다 왔는데 처음 메모가 다시 펼쳐졌습니다")
-    XCTAssertEqual(app.buttons.matching(identifier: "archive.voice.row").count, 3)
+    // 지우면 아카이브 첫 화면으로 돌아가고 음성 메모가 하나 줄어 있다.
+    XCTAssertTrue(voiceMemos.firstMatch.waitForExistence(timeout: 5), "삭제 후 아카이브로 돌아가지 않았습니다")
+    XCTAssertEqual(voiceMemos.count, 2)
   }
 
   /// "10월 28일 (수)" 같은 날짜 부분을 꺼낸다.

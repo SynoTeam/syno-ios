@@ -59,6 +59,7 @@ struct VoiceMemoCard: View {
         .background(.gray700)
         .clipShape(Circle())
     }
+    .accessibilityLabel(isPlaying ? "일시정지" : "재생")
   }
 
   private var waveform: some View {

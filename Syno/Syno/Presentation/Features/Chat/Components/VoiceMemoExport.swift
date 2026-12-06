@@ -1,5 +1,7 @@
 import CoreTransferable
 import Foundation
+import UIKit
+import UniformTypeIdentifiers
 
 /// 아카이브에서 음성 메모를 기기에 저장할 때 쓰는 파일 이름 규칙입니다 (#144).
 enum VoiceMemoExport {
@@ -83,5 +85,37 @@ struct VoiceMemoTransferItem {
     noteID = note.id
     audioData = note.voiceMemoData ?? Data()
     fileName = VoiceMemoExport.fileName(title: note.content, audioData: audioData)
+  }
+}
+
+/// 음성 메모 복사입니다. 음성 목록의 길게 누르기 메뉴와 음성 미리보기 화면이 함께 씁니다 (#144, #160).
+enum VoiceMemoPasteboard {
+  /// 음성 파일을 이름이 붙은 파일로 복사합니다. 메시지·메일·파일 앱처럼 파일을 받는 곳에는 음성 파일이,
+  /// 글만 받는 입력창에는 변환 텍스트가 붙여 넣어집니다.
+  /// 오디오 데이터만 복사하면 이름·형식 정보가 없어 대부분의 앱이 붙여넣기를 받지 않습니다.
+  /// 파일은 붙여 넣는 순간에 임시 파일로 만들어 넘깁니다.
+  /// 복사한 내용은 다른 앱처럼 원본 메모를 지운 뒤에도 붙여 넣을 수 있습니다. 대신 노트 폴더가 아닌
+  /// 복사 전용 폴더에 만들어, 지운 메모의 임시 파일이 다시 생기지 않고 복사할 때마다 앞의 파일은 지워집니다.
+  /// 음성 데이터가 없으면 아무것도 하지 않고 false입니다.
+  @MainActor
+  @discardableResult
+  static func copy(_ note: Note, transcript: String?) -> Bool {
+    guard let data = note.voiceMemoData else { return false }
+    let item = VoiceMemoTransferItem(note: note)
+    let type = UTType(filenameExtension: VoiceMemoExport.fileExtension(for: data)) ?? .audio
+    let provider = NSItemProvider()
+    provider.suggestedName = (item.fileName as NSString).deletingPathExtension
+    provider.registerFileRepresentation(forTypeIdentifier: type.identifier, fileOptions: [], visibility: .all) { completion in
+      Task {
+        let url = await FileTransferURL.prepare(data: item.audioData, name: item.fileName, noteID: FileTransferURL.clipboardFolderID, overwrite: true)
+        completion(url, false, url == nil ? CocoaError(.fileWriteUnknown) : nil)
+      }
+      return nil
+    }
+    if let transcript, !transcript.isEmpty {
+      provider.registerObject(transcript as NSString, visibility: .all)
+    }
+    UIPasteboard.general.setItemProviders([provider], localOnly: false, expirationDate: nil)
+    return true
   }
 }

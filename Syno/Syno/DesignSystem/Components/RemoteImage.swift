@@ -50,8 +50,14 @@ struct RemoteImage<Content: View, Placeholder: View, Failure: View>: View {
       }
     }
     // 화면에서 사라지면 취소되고, 다시 보이면 다시 불러온다. 주소가 바뀌어도 새로 불러온다.
+    // 끝내 실패한 주소도 다시 보이면 다시 요청한다. 그사이 네트워크가 돌아왔을 수 있고, 오프라인이면 바로 실패해 부담이 작다.
     .task(id: url) {
-      guard image == nil else { return }
+      if loaded?.url == url { return }
+      // 기억해 둔 이미지를 찾았으면 이 뷰에도 담아 둔다. 나중에 NSCache가 비워도 회색 칸으로 돌아가지 않게 한다.
+      if let cached = RemoteImageLoader.shared.cachedImage(for: url) {
+        loaded = (url, cached)
+        return
+      }
       let requestedURL = url
       let result = await RemoteImageLoader.shared.load(requestedURL)
       guard !Task.isCancelled, requestedURL == url else { return }

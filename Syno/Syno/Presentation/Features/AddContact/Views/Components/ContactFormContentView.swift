@@ -31,8 +31,8 @@ struct ContactFormContentView: View {
     VStack(alignment: .leading, spacing: 28) {
       nameSection
       contactSection
-      additionalInfoSection
       groupSection
+      additionalInfoSection
       noteSection
     }
   }
@@ -56,7 +56,7 @@ struct ContactFormContentView: View {
           field: .givenName,
           focusedField: focusedField
         ) {
-          focusedField.wrappedValue = .email
+          focusedField.wrappedValue = .phone
         }
       }
     }
@@ -65,26 +65,26 @@ struct ContactFormContentView: View {
   private var contactSection: some View {
     AddContactFormSection(title: "연락처") {
       AddContactStackedFields {
-        AddContactTextField(
-          "이메일",
-          text: $email,
-          field: .email,
-          focusedField: focusedField
-        ) {
-          focusedField.wrappedValue = .phone
-        }
-        .keyboardType(.emailAddress)
-        .textInputAutocapitalization(.never)
-        Divider()
-          .background(.gray50)
         AddContactPhoneNumberField(
           countryCode: countryCode,
           phone: $phone,
           focusedField: focusedField,
           onCountryCodeTap: onCountryCodeTap
         ) {
+          focusedField.wrappedValue = .email
+        }
+        Divider()
+          .background(.gray50)
+        AddContactTextField(
+          "이메일",
+          text: $email,
+          field: .email,
+          focusedField: focusedField
+        ) {
           focusedField.wrappedValue = .url
         }
+        .keyboardType(.emailAddress)
+        .textInputAutocapitalization(.never)
         Divider()
           .background(.gray50)
         AddContactTextField(
@@ -117,13 +117,16 @@ struct ContactFormContentView: View {
 
         Divider().background(.gray50)
 
-        dateRow(title: "생일", date: $birthday)
+        AddContactDateRow(title: "생일", date: $birthday)
 
         Divider().background(.gray50)
 
-        dateRow(title: "기념일", date: $anniversary)
+        AddContactDateRow(title: "기념일", date: $anniversary)
 
-        Divider().background(.gray50)
+        // 소셜 링크가 없으면 카드 하단 경계에 구분선이 남지 않도록 한다.
+        if !socialLinks.isEmpty {
+          Divider().background(.gray50)
+        }
 
         socialLinksContent
       }
@@ -131,40 +134,6 @@ struct ContactFormContentView: View {
       .background(.white)
       .clipShape(RoundedRectangle(cornerRadius: 22))
     }
-  }
-
-  private func dateRow(title: String, date: Binding<Date?>) -> some View {
-    HStack(spacing: 12) {
-      Text(title)
-        .typeStyle(.body)
-        .foregroundStyle(.gray950)
-
-      Spacer()
-
-      DatePicker(
-        title,
-        selection: Binding(
-          get: { date.wrappedValue ?? Date() },
-          set: { date.wrappedValue = $0 }
-        ),
-        displayedComponents: .date
-      )
-      .labelsHidden()
-      .datePickerStyle(.compact)
-      .tint(.violet500)
-
-      if date.wrappedValue != nil {
-        Button {
-          date.wrappedValue = nil
-        } label: {
-          Image(systemName: "xmark.circle.fill")
-            .foregroundStyle(.gray400)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(title) 지우기")
-      }
-    }
-    .frame(height: 54)
   }
 
   private var socialLinksContent: some View {
@@ -199,7 +168,10 @@ struct ContactFormContentView: View {
       Button {
         socialLinks.remove(at: index)
       } label: {
-        Image(systemName: "minus.circle.fill")
+        Image(.minusCircle)
+          .resizable()
+          .renderingMode(.template)
+          .frame(width: 20, height: 20)
           .foregroundStyle(.gray400)
       }
       .buttonStyle(.plain)

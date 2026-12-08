@@ -12,9 +12,11 @@ struct ContactsView: View {
   @State private var viewModel: ContactsViewModel
   @State private var isFavoriteCollapsed = false
   @State private var isAllCollapsed = true
+  @State private var openSwipeRow: OpenSwipeRow?
   @State private var toast: Toast?
   @State private var contactPendingDeletion: Contact?
   @State private var selectedContact: Contact?
+  @State private var isShowingMyPage = false
   @State private var isShowingContactImportPicker = false
   
   private let noteRepository: any NoteRepository
@@ -26,6 +28,8 @@ struct ContactsView: View {
   private let noteVoiceTranscriber: any NoteVoiceTranscribing
   private let noteVoiceTranscriptRepository: any NoteVoiceTranscriptRepository
   private let accountResetService: AccountResetService
+  private let cloudSyncService: CloudSyncService
+  private let groupRepository: any GroupRepository
   
   init(
     userProfile: UserProfile? = nil,
@@ -38,7 +42,9 @@ struct ContactsView: View {
     labelTranslator: any LabelTranslating,
     noteVoiceTranscriber: any NoteVoiceTranscribing,
     noteVoiceTranscriptRepository: any NoteVoiceTranscriptRepository,
-    accountResetService: AccountResetService
+    accountResetService: AccountResetService,
+    cloudSyncService: CloudSyncService,
+    groupRepository: any GroupRepository
   ) {
     let myProfileId = userProfile?.id ?? UUID()
     self.noteRepository = noteRepository
@@ -50,6 +56,8 @@ struct ContactsView: View {
     self.noteVoiceTranscriber = noteVoiceTranscriber
     self.noteVoiceTranscriptRepository = noteVoiceTranscriptRepository
     self.accountResetService = accountResetService
+    self.cloudSyncService = cloudSyncService
+    self.groupRepository = groupRepository
     _viewModel = State(
       initialValue: ContactsViewModel(
         repository: contactRepository,
@@ -61,69 +69,101 @@ struct ContactsView: View {
   
   var body: some View {
     ScrollView {
-      VStack(alignment: .leading, spacing: 12) {
+      VStack(alignment: .leading, spacing: 0) {
         header
+
+        VStack(alignment: .leading, spacing: 12) {
+          if let myContact = viewModel.myContact {
+            Button {
+              isShowingMyPage = true
+            } label: {
+              ContactsRowView(
+                name: myContact.name,
+                group: "My Profile",
+                profileImageData: myContact.profileImageData,
+                style: .me
+              )
+            }
+            .buttonStyle(.plain)
+          }
         
-        if let myContact = viewModel.myContact {
-          NavigationLink {
-            MyPageView(
-              contact: myContact,
-              noteRepository: noteRepository,
-              noteImageAnalyzer: noteImageAnalyzer,
-              noteImageAnalysisRepository: noteImageAnalysisRepository,
-              linkPreviewFetcher: linkPreviewFetcher,
-              noteLinkPreviewRepository: noteLinkPreviewRepository,
-              labelTranslator: labelTranslator,
-              noteVoiceTranscriber: noteVoiceTranscriber,
-              noteVoiceTranscriptRepository: noteVoiceTranscriptRepository,
-              existingGroups: viewModel.existingGroups,
-              accountResetService: accountResetService,
-              onSave: { contact in
-                _ = viewModel.saveMyContact(contact)
-              }
-            )
-          } label: {
-            ContactsRowView(
-              name: myContact.name,
-              group: "My Profile",
-              profileImageData: myContact.profileImageData,
-              style: .me
+          if !viewModel.favoriteContacts.isEmpty {
+            ContactsSectionView(
+              title: "Favorites",
+              swipeSection: .favorites,
+              count: viewModel.favoriteContacts.count,
+              contacts: viewModel.favoriteContacts,
+              onSelectContact: { selectedContact = $0 },
+              isCollapsed: $isFavoriteCollapsed,
+              openSwipeRow: $openSwipeRow,
+              onToggleFavorite: toggleFavorite,
+              onDelete: requestDelete
             )
           }
-          .buttonStyle(.plain)
-        }
-        
-        if !viewModel.favoriteContacts.isEmpty {
-          ContactsSectionView(
-            title: "Favorite",
-            count: viewModel.favoriteContacts.count,
-            contacts: viewModel.favoriteContacts,
-            onSelectContact: { selectedContact = $0 },
-            isCollapsed: $isFavoriteCollapsed,
-            onToggleFavorite: toggleFavorite,
-            onDelete: requestDelete
-          )
-        }
 
-        ContactsSectionView(
-          title: "All",
-          count: viewModel.regularContactCount,
-          contacts: viewModel.regularContacts,
-          onSelectContact: { selectedContact = $0 },
-          isCollapsed: $isAllCollapsed,
-          onToggleFavorite: toggleFavorite,
-          onDelete: requestDelete
-        )
-        
-        if viewModel.regularContacts.isEmpty {
-          emptyState
+          ContactsSectionView(
+            title: "All",
+            swipeSection: .all,
+            count: viewModel.regularContactCount,
+            contacts: viewModel.regularContacts,
+            onSelectContact: { selectedContact = $0 },
+            isCollapsed: $isAllCollapsed,
+            openSwipeRow: $openSwipeRow,
+            onToggleFavorite: toggleFavorite,
+            onDelete: requestDelete,
+            showsGroupHeaders: true
+          )
+
+          // 즐겨찾기만 있는 경우에는 목록과 겹치지 않게 목록 아래에 둔다.
+          if viewModel.regularContacts.isEmpty && !viewModel.favoriteContacts.isEmpty {
+            emptyState
+              .padding(.top, 116)
+          }
         }
+        .padding(.top, 8)
       }
       .padding(.horizontal, 16)
-      .padding(.top, 20)
       .padding(.bottom, 20)
     }
+    // 연락처가 하나도 없으면 빈 화면을 화면 가운데에 둔다.
+    .overlay {
+      if viewModel.regularContacts.isEmpty && viewModel.favoriteContacts.isEmpty {
+        emptyState
+          .emptyStatePosition()
+          // 목록 위에 겹쳐 보여주므로 터치는 아래 화면으로 넘긴다.
+          .allowsHitTesting(false)
+      }
+    }
     .background(Color.gray50)
+    // 상세·삭제·내 프로필 화면의 탭바 숨김을 화면마다 붙이지 않고 여기서 한 번에 제어한다.
+    // 화면마다 숨기면 iOS 26에서 뒤로 돌아올 때 탭바가 늦게 나타날 수 있다.
+    // 열려 있지 않을 때 .visible로 강제하면 NavigationLink로 열리는 연락처 추가 화면의
+    // 숨김까지 덮어쓰므로 .automatic으로 두어 각 화면에 맡긴다.
+    .toolbar(
+      selectedContact != nil || contactPendingDeletion != nil || isShowingMyPage ? .hidden : .automatic,
+      for: .tabBar
+    )
+    .navigationDestination(isPresented: $isShowingMyPage) {
+      if let myContact = viewModel.myContact {
+        MyPageView(
+          contact: myContact,
+          noteRepository: noteRepository,
+          noteImageAnalyzer: noteImageAnalyzer,
+          noteImageAnalysisRepository: noteImageAnalysisRepository,
+          linkPreviewFetcher: linkPreviewFetcher,
+          noteLinkPreviewRepository: noteLinkPreviewRepository,
+          labelTranslator: labelTranslator,
+          noteVoiceTranscriber: noteVoiceTranscriber,
+          noteVoiceTranscriptRepository: noteVoiceTranscriptRepository,
+          groupRepository: groupRepository,
+          accountResetService: accountResetService,
+          cloudSyncService: cloudSyncService,
+          onSave: { contact in
+            _ = viewModel.saveMyContact(contact)
+          }
+        )
+      }
+    }
     .navigationDestination(item: $contactPendingDeletion) { contact in
       ContactsDeleteView(
         viewModel: viewModel,
@@ -143,7 +183,7 @@ struct ContactsView: View {
         noteVoiceTranscriber: noteVoiceTranscriber,
         noteVoiceTranscriptRepository: noteVoiceTranscriptRepository,
         viewModel: viewModel,
-        existingGroups: viewModel.existingGroups,
+        groupRepository: groupRepository,
         onDeleted: {
           selectedContact = nil
           showContactDeletedToast()
@@ -174,16 +214,10 @@ struct ContactsView: View {
   }
 
   private var header: some View {
-    HStack {
-      Text("Contacts")
-        .typeStyle(.header)
-        .foregroundStyle(.gray950)
-
-      Spacer()
-
+    TabRootHeader(title: "Contacts") {
       Menu {
         NavigationLink {
-          AddContactView(existingGroups: viewModel.existingGroups) { contact in
+          AddContactView(groupRepository: groupRepository) { contact in
             guard viewModel.addContact(contact) else {
               return false
             }
@@ -191,40 +225,35 @@ struct ContactsView: View {
             return true
           }
         } label: {
-          Label("새 연락처 추가", systemImage: "person.badge.plus")
+          Label("연락처 추가하기", icon: .plus)
         }
 
         Button {
           isShowingContactImportPicker = true
         } label: {
-          Label("연락처 가져오기", systemImage: "square.and.arrow.down")
+          Label("연락처 가져오기", icon: .download)
         }
       } label: {
-        Image(systemName: "plus")
-          .font(.system(size: 18, weight: .medium))
-          .foregroundStyle(.gray700)
-          .frame(width: 44, height: 44)
-          .background(.white)
-          .clipShape(Circle())
+        HeaderCircleIcon(.plus)
       }
+      .tint(.gray700)
       .accessibilityLabel("Add Contact")
     }
   }
   
   private var emptyState: some View {
     VStack(spacing: 28) {
-      Image(.emptyList)
+      Image(.emptyContact)
         .resizable()
         .aspectRatio(contentMode: .fit)
         .frame(width: 120, height: 120)
       
       Text("환영합니다!\n연락처를 추가해보세요.")
-        .typeStyle(.headline)
+        .typeStyle(.headlineRegular)
         .foregroundStyle(.gray500)
         .multilineTextAlignment(.center)
     }
     .frame(maxWidth: .infinity)
-    .padding(.top, 116)
   }
   
   private func importDeviceContacts(_ cnContacts: [CNContact]) {
@@ -239,13 +268,14 @@ struct ContactsView: View {
       let message = result.skipped > 0
         ? "\(result.imported)명을 가져왔습니다. (\(result.skipped)명은 중복되어 건너뜀)"
         : "\(result.imported)명을 가져왔습니다."
-      toast = Toast(message: message, style: .success, icon: "square.and.arrow.down.fill")
+      toast = Toast(message: message, style: .success, icon: .download)
     } else {
       toast = Toast(message: "가져올 새 연락처가 없습니다.", style: .failure)
     }
   }
 
   private func requestDelete(contact: Contact) {
+    openSwipeRow = nil
     contactPendingDeletion = contact
   }
 
@@ -255,11 +285,12 @@ struct ContactsView: View {
     toast = Toast(
       message: "연락처 \(count)건이 삭제되었습니다.",
       style: .success,
-      icon: "trash.fill"
+      icon: .trash
     )
   }
   
   private func toggleFavorite(id: Contact.ID) {
+    openSwipeRow = nil
     guard let isFavorite = viewModel.toggleFavorite(id: id) else {
       return
     }
@@ -269,7 +300,7 @@ struct ContactsView: View {
       ? "즐겨찾기에 추가되었습니다"
       : "즐겨찾기 해제되었습니다",
       style: .success,
-      icon: isFavorite ? "star.fill" : "star.slash.fill",
+      systemIcon: isFavorite ? "star.fill" : "star.slash.fill",
       action: Toast.Action(title: "되돌리기") {
         viewModel.setFavorite(
           id: id,
@@ -284,7 +315,7 @@ struct ContactsView: View {
     toast = Toast(
       message: "연락처가 삭제되었습니다",
       style: .success,
-      icon: "trash.fill"
+      icon: .trash
     )
   }
 }
@@ -301,7 +332,9 @@ struct ContactsView: View {
       labelTranslator: PreviewRepositories.labelTranslator,
       noteVoiceTranscriber: PreviewRepositories.noteVoiceTranscriber,
       noteVoiceTranscriptRepository: PreviewRepositories.noteVoiceTranscript,
-      accountResetService: PreviewRepositories.accountReset
+      accountResetService: PreviewRepositories.accountReset,
+      cloudSyncService: PreviewRepositories.cloudSync,
+      groupRepository: PreviewRepositories.appContainer.groupService
     )
   }
 }

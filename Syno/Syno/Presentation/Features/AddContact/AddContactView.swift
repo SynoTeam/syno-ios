@@ -21,39 +21,35 @@ struct AddContactView: View {
   @State private var isShowingDeviceContactPicker = false
 
   /// 저장된 연락처에서 수집한 그룹 목록입니다.
-  let existingGroups: [String]
+  let groupRepository: any GroupRepository
 
   /// 편집할 기존 연락처입니다. 값이 없으면 새 연락처를 추가합니다.
   let existingContact: Contact?
 
   let onSave: (Contact) -> Bool
-  let onDelete: ((Contact.ID) -> Bool)?
-  let onDeleted: (() -> Void)?
 
-  @State private var confirmationAlert: DestructiveConfirmationAlert?
   @State private var toast: Toast?
 
   init(
     existingContact: Contact? = nil,
-    existingGroups: [String] = [],
-    onSave: @escaping (Contact) -> Bool,
-    onDelete: ((Contact.ID) -> Bool)? = nil,
-    onDeleted: (() -> Void)? = nil
+    groupRepository: any GroupRepository,
+    onSave: @escaping (Contact) -> Bool
   ) {
     _viewModel = State(initialValue: AddContactViewModel(contact: existingContact))
     self.existingContact = existingContact
-    self.existingGroups = existingGroups
+    self.groupRepository = groupRepository
     self.onSave = onSave
-    self.onDelete = onDelete
-    self.onDeleted = onDeleted
   }
 
   var body: some View {
     VStack(spacing: 0) {
       ScrollView {
         VStack(alignment: .leading, spacing: 24) {
-          AddContactPhotoPickerView(selectedImageData: binding(\.selectedImageData))
-          importDeviceContactButton
+          VStack(spacing: 20) {
+            AddContactPhotoPickerView(selectedImageData: binding(\.selectedImageData))
+            importDeviceContactButton
+          }
+          .frame(maxWidth: .infinity)
           contactForm
         }
         .padding(.horizontal, 16)
@@ -61,16 +57,12 @@ struct AddContactView: View {
         .padding(.bottom, 24)
       }
       .toast(item: $toast)
-
-      deleteButton
-        .padding(.horizontal, 16)
-        .padding(.bottom, 16)
     }
     .background(Color.gray50)
     .scrollDismissesKeyboard(.interactively)
     .dismissKeyboardOnTap($focusedField)
-    .navigationTitle(existingContact == nil ? "연락처 추가" : "연락처 편집")
     .navigationBarTitleDisplayMode(.inline)
+    .synoBackButton()
     .toolbar(.hidden, for: .tabBar)
     .toolbar {
       ToolbarItem(placement: .topBarTrailing) {
@@ -81,7 +73,7 @@ struct AddContactView: View {
     .sheet(isPresented: $isShowingGroupSheet) {
       GroupSelectionSheet(
         selectedGroup: viewModel.group,
-        existingGroups: existingGroups
+        groupRepository: groupRepository
       ) { selectedGroup in
         viewModel.selectGroup(selectedGroup)
       }
@@ -100,7 +92,6 @@ struct AddContactView: View {
         viewModel.applyDeviceContact(contact)
       }
     }
-    .destructiveConfirmationAlert(item: $confirmationAlert)
   }
 
   private var importDeviceContactButton: some View {
@@ -108,18 +99,14 @@ struct AddContactView: View {
       focusedField = nil
       isShowingDeviceContactPicker = true
     } label: {
-      HStack(spacing: 8) {
-        Image(systemName: "person.crop.circle.badge.plus")
-          .font(.system(size: 18, weight: .semibold))
-
-        Text("휴대폰 연락처에서 불러오기")
-          .typeStyle(.subheadline)
-      }
-      .foregroundStyle(.gray700)
-      .frame(maxWidth: .infinity, minHeight: 48)
-      .background(.white)
-      .clipShape(RoundedRectangle(cornerRadius: 16))
-      .contentShape(Rectangle())
+      Text("연락처 불러오기")
+        .typeStyle(.subheadlineEmphasized)
+        .foregroundStyle(.gray700)
+        .padding(.horizontal, 16)
+        .frame(height: 40)
+        .background(.gray100)
+        .clipShape(RoundedRectangle(cornerRadius: 999))
+        .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
   }
@@ -145,23 +132,6 @@ struct AddContactView: View {
       isShowingCountryCodeSheet = true
     } onGroupTap: {
       isShowingGroupSheet = true
-    }
-  }
-
-  @ViewBuilder
-  private var deleteButton: some View {
-    if existingContact != nil, onDelete != nil {
-      Button(action: requestDeleteConfirmation) {
-        Label {
-          Text("연락처 삭제하기")
-        } icon: {
-          Image(.trash)
-            .resizable()
-            .renderingMode(.template)
-            .frame(width: 20, height: 20)
-        }
-      }
-      .buttonStyle(.cta(.destructive))
     }
   }
 
@@ -191,40 +161,10 @@ struct AddContactView: View {
     }
     dismiss()
   }
-
-  private func requestDeleteConfirmation() {
-    confirmationAlert = DestructiveConfirmationAlert(
-      title: "해당 연락처를\n영구적으로 삭제하겠습니까?",
-      message: "연락처와 모든 노트와 파일이 삭제됩니다. 이 작업은 되돌릴 수 없습니다."
-    ) {
-      deleteContact()
-    }
-  }
-
-  private func deleteContact() {
-    guard let existingContact, let onDelete else {
-      return
-    }
-
-    guard onDelete(existingContact.id) else {
-      toast = Toast(
-        message: "연락처 삭제 실패하였습니다",
-        style: .failure,
-        action: Toast.Action(title: "다시 시도") {
-          deleteContact()
-        }
-      )
-      return
-    }
-
-    analytics.track(AnalyticsEvent.contactDeleted)
-    onDeleted?()
-    dismiss()
-  }
 }
 
 #Preview {
   NavigationStack {
-    AddContactView(existingGroups: ["스터디", "Portfolio"]) { _ in true }
+    AddContactView(groupRepository: PreviewRepositories.appContainer.groupService) { _ in true }
   }
 }

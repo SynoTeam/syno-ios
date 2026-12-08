@@ -28,7 +28,7 @@ struct ContactsDeleteView: View {
       VStack(alignment: .leading, spacing: 12) {
         if !viewModel.favoriteContacts.isEmpty {
           ContactsDeleteSection(
-            title: "Favorite",
+            title: "Favorites",
             count: viewModel.favoriteContacts.count,
             contacts: viewModel.favoriteContacts,
             selectedContactIDs: $selectedContactIDs
@@ -47,15 +47,17 @@ struct ContactsDeleteView: View {
     .background(Color.gray50)
     .navigationTitle("연락처 삭제")
     .navigationBarTitleDisplayMode(.inline)
-    .toolbar(.hidden, for: .tabBar)
+    .synoBackButton()
     .toolbar {
       ToolbarItem(placement: .topBarTrailing) {
         Button(action: requestDeleteConfirmation) {
-          Image(systemName: "checkmark")
-            .font(.system(size: 16, weight: .bold))
-            .foregroundStyle(selectedContactIDs.isEmpty ? .violet500.opacity(0.45) : .white)
+          Image(.check)
+            .resizable()
+            .renderingMode(.template)
+            .frame(width: 20, height: 20)
+            .foregroundStyle(.white)
             .frame(width: 44, height: 44)
-            .background(selectedContactIDs.isEmpty ? .violet100 : .violet600)
+            .background(.violet600)
             .clipShape(Circle())
         }
         .buttonStyle(.plain)
@@ -87,7 +89,8 @@ struct ContactsDeleteView: View {
     }
     confirmationAlert = DestructiveConfirmationAlert(
       title: deleteConfirmationTitle,
-      message: "연락처와 모든 노트와 파일이 삭제됩니다.\n이 작업은 되돌릴 수 없습니다."
+      message: "연락처와 모든 노트와 파일이 삭제됩니다.\n이 작업은 되돌릴 수 없습니다.",
+      acknowledgementText: nil
     ) {
       confirmDelete()
     }

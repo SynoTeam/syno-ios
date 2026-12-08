@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import Observation
 import OSLog
@@ -54,6 +55,7 @@ final class ChatViewModel {
 
   private(set) var messages: [Note] = []
   private(set) var pendingMessages: [PendingMessage] = []
+  private(set) var isLoadingMessages = true
   var messageText = ""
   var messageSearchText = ""
   private(set) var persistenceError: String?
@@ -63,7 +65,14 @@ final class ChatViewModel {
   private(set) var fileDownloadStates: [Note.ID: FileDownloadState] = [:]
   private(set) var fileSendFailedIds: Set<Note.ID> = []
   private(set) var fileTransferURLs: [Note.ID: URL] = [:]
+  /// 이번 실행 중 파일 앱에 저장한 음성 메모입니다. 같은 메모를 또 저장하지 않게 저장 버튼을 막는 데 씁니다 (#144).
+  /// 저장한 파일은 사용자가 파일 앱에서 지울 수 있어 앱이 계속 확인할 수 없으므로, 앱을 다시 열면 다시 저장할 수 있습니다.
+  private(set) var savedVoiceMemoIDs: Set<Note.ID> = []
   @ObservationIgnored private var fileDownloadPollTasks: [Note.ID: Task<Void, Never>] = [:]
+  /// 이 화면에서 미리보기를 이미 요청한 노트입니다. 실패한 노트는 다음에 채팅을 열 때 다시 시도합니다.
+  @ObservationIgnored private var requestedLinkPreviewNoteIds: Set<Note.ID> = []
+  /// 채팅을 열 때 미리보기가 없는 링크를 하나씩 가져오는 작업입니다. 테스트는 이 작업이 끝나기를 기다립니다.
+  @ObservationIgnored private(set) var linkPreviewBackfillTask: Task<Void, Never>?
 
   let contact: Contact
   private let repository: any NoteRepository
@@ -140,32 +149,56 @@ final class ChatViewModel {
   }
 
   func loadMessages() async {
+    let loadedMessages: [Note]
     do {
-      messages = try repository.fetch(contactId: contact.id)
-      persistenceError = nil
+      loadedMessages = try repository.fetch(contactId: contact.id)
     } catch {
+      isLoadingMessages = false
       handle(error)
       return
     }
 
+    // 링크 카드와 STT 결과는 말풍선 높이를 바꾼다. 메시지를 먼저 보여주고 나중에 붙이면
+    // 처음 잡은 맨 아래 위치가 위로 밀리므로, 캐시를 먼저 읽고 메시지와 한 번에 반영한다.
+    let messageIds = Set(loadedMessages.map(\.id))
+    var loadedImageAnalyses: [Note.ID: NoteImageAnalysisResult] = [:]
+    var loadedLinkPreviews: [Note.ID: NoteLinkPreviewResult] = [:]
+    var loadedVoiceMemoStates: [Note.ID: VoiceMemoState] = [:]
+    var didLoadCaches = true
     do {
-      let messageIds = Set(messages.map(\.id))
-      imageAnalyses = try await imageAnalysisRepository.fetchAll()
+      loadedImageAnalyses = try await imageAnalysisRepository.fetchAll()
         .filter { messageIds.contains($0.key) }
-      linkPreviews = try await linkPreviewRepository.fetchAll()
+      loadedLinkPreviews = try await linkPreviewRepository.fetchAll()
         .filter { messageIds.contains($0.key) }
       let transcripts = try await voiceTranscriptRepository.fetchAll()
-      voiceMemoStates = Dictionary(uniqueKeysWithValues: messages.compactMap { note in
-        guard note.voiceMemoData != nil, let transcript = transcripts[note.id] else { return nil }
-        return (note.id, .transcribed(transcript))
-      })
+      loadedVoiceMemoStates = Dictionary(
+        loadedMessages.compactMap { note in
+          guard note.voiceMemoData != nil, let transcript = transcripts[note.id] else { return nil }
+          return (note.id, .transcribed(transcript))
+        },
+        uniquingKeysWith: { first, _ in first }
+      )
     } catch {
-      imageAnalyses = [:]
-      linkPreviews = [:]
-      voiceMemoStates = [:]
+      loadedImageAnalyses = [:]
+      loadedLinkPreviews = [:]
+      loadedVoiceMemoStates = [:]
+      didLoadCaches = false
       logger.debug(
         "Image analysis cache unavailable: \(error.localizedDescription, privacy: .public)"
       )
+    }
+
+    messages = loadedMessages
+    imageAnalyses = loadedImageAnalyses
+    linkPreviews = loadedLinkPreviews
+    voiceMemoStates = loadedVoiceMemoStates
+    persistenceError = nil
+    isLoadingMessages = false
+
+    // 공유 확장으로 저장했거나 보낼 때 미리보기를 못 가져온 링크는 여기서 가져온다.
+    // 캐시를 못 읽었으면 저장된 미리보기까지 다시 요청하게 되므로 이번에는 건너뛴다.
+    if didLoadCaches {
+      startLinkPreviewBackfill()
     }
 
     for note in messages
@@ -210,7 +243,7 @@ final class ChatViewModel {
 
   @discardableResult
   func deleteMessages(ids: Set<Note.ID>) -> Bool {
-    let notesByID = Dictionary(uniqueKeysWithValues: messages.map { ($0.id, $0) })
+    let notesByID = Dictionary(messages.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     var deletedIds: Set<Note.ID> = []
     var didFail = false
 
@@ -236,6 +269,7 @@ final class ChatViewModel {
       fileDownloadStates[id] = nil
       fileSendFailedIds.remove(id)
       fileTransferURLs[id] = nil
+      savedVoiceMemoIDs.remove(id)
       FileTransferURL.removeTemporaryFile(for: id)
     }
 
@@ -246,16 +280,42 @@ final class ChatViewModel {
     return true
   }
 
+  /// 이미 줄여 둔 사진(JPEG)들을 보냅니다. 2장 이상이면 같은 묶음 id를 붙여 채팅에서 한 말풍선으로 보이게 합니다.
+  /// 모든 사진을 먼저 저장해 한 번에 보이게 하고, 시간이 걸리는 이미지 분석은 저장 뒤에 순서대로 합니다.
+  /// 저장하지 못한 사진이 있으면 마지막에 장수를 오류로 알립니다(뒤 사진의 저장 성공이 오류를 지우지 않도록 마지막에 설정).
+  func sendImages(_ imageDatas: [Data]) async {
+    let groupId = imageDatas.count > 1 ? UUID() : nil
+    var sentPhotos: [(note: Note, imageData: Data)] = []
+    var failedCount = 0
+
+    for imageData in imageDatas {
+      let note = makeNote(content: "사진", imageData: imageData, photoGroupId: groupId)
+      guard save(note) else {
+        failedCount += 1
+        continue
+      }
+      trackNoteEvent(AnalyticsEvent.noteSent, note: note)
+      sentPhotos.append((note, imageData))
+    }
+
+    if failedCount > 0 {
+      persistenceError = "사진 \(failedCount)장을 저장하지 못했습니다."
+    }
+
+    for photo in sentPhotos {
+      await analyzeImage(imageData: photo.imageData, for: photo.note)
+    }
+  }
+
+  /// 원본 데이터를 받아 줄인 뒤 보냅니다. 화면에서는 `PhotoPreparer`로 미리 줄인 데이터를 `sendImages`로 보냅니다.
   func sendImageData(_ rawImageData: Data) async {
     guard let imageData = Self.compressedImageData(from: rawImageData) else {
       return
     }
-    let note = makeNote(content: "사진", imageData: imageData)
-    guard save(note) else {
-      return
-    }
-    trackNoteEvent(AnalyticsEvent.noteSent, note: note)
+    await sendImages([imageData])
+  }
 
+  private func analyzeImage(imageData: Data, for note: Note) async {
     do {
       let result = try await imageAnalyzer.analyze(imageData: imageData)
       try await imageAnalysisRepository.save(
@@ -271,11 +331,44 @@ final class ChatViewModel {
     }
   }
 
-  func sendVoiceMemo(audioData: Data, duration: TimeInterval, waveform: [Float]) async {
-    let note = makeNote(content: "무제-\(nextVoiceMemoNumber())", voiceMemoData: audioData, voiceMemoDuration: duration, voiceMemoWaveform: waveform)
+  func sendVoiceMemo(audioData: Data, duration: TimeInterval, waveform: [Float], title: String? = nil) async {
+    let note = makeNote(content: title ?? "무제-\(nextVoiceMemoNumber())", voiceMemoData: audioData, voiceMemoDuration: duration, voiceMemoWaveform: waveform)
     guard save(note) else { messages.append(note); voiceMemoStates[note.id] = .sendFailed; return }
     trackNoteEvent(AnalyticsEvent.noteSent, note: note)
     await transcribe(note)
+  }
+
+  /// 아이폰 음성 메모 앱 등에서 가져온 오디오 파일을 음성 메모로 보냅니다. 파일 이름을 제목으로 씁니다.
+  func sendVoiceMemoFile(url: URL) async {
+    // 큰 오디오 파일을 읽고 파형을 계산하는 동안 UI가 멈추지 않게 백그라운드에서 처리합니다.
+    let prepared = await Task.detached(priority: .utility) { () -> (data: Data, duration: TimeInterval, waveform: [Float])? in
+      guard
+        let data = try? Data(contentsOf: url),
+        let player = try? AVAudioPlayer(data: data),
+        player.duration > 0
+      else {
+        return nil
+      }
+
+      let waveform = VoiceRecorder.waveform(
+        fromAudioFileAt: url,
+        bucketCount: VoiceRecorder.waveformBucketCount
+      )
+      return (data, player.duration, waveform)
+    }.value
+
+    guard let prepared else {
+      persistenceError = "음성 파일을 읽지 못했습니다. 다시 시도해주세요."
+      return
+    }
+
+    let title = url.deletingPathExtension().lastPathComponent
+    await sendVoiceMemo(
+      audioData: prepared.data,
+      duration: prepared.duration,
+      waveform: prepared.waveform,
+      title: title.isEmpty ? nil : title
+    )
   }
 
   func sendFile(url: URL) async {
@@ -334,6 +427,10 @@ final class ChatViewModel {
     } catch { voiceMemoStates[note.id] = .sendFailed }
   }
 
+  private static func isDefaultVoiceMemoTitle(_ content: String) -> Bool {
+    content.range(of: #"^무제-\d+$"#, options: .regularExpression) != nil
+  }
+
   private func transcribe(_ note: Note) async {
     guard let audioData = note.voiceMemoData else { return }
     voiceMemoStates[note.id] = .transcribing
@@ -341,7 +438,8 @@ final class ChatViewModel {
       let result = try await voiceTranscriber.transcribe(audioData: audioData)
       try await voiceTranscriptRepository.save(noteId: note.id, result: result, transcribedAt: Date())
       voiceMemoStates[note.id] = .transcribed(result)
-      if let firstLine = result.text.split(separator: "\n").first {
+      // 파일 이름 등 직접 정한 제목은 지키고, 자동으로 붙은 "무제-N"일 때만 전사 첫 줄로 바꾼다.
+      if Self.isDefaultVoiceMemoTitle(note.content), let firstLine = result.text.split(separator: "\n").first {
         update(note: note, content: String(firstLine))
       }
     } catch {
@@ -357,7 +455,7 @@ final class ChatViewModel {
     persistenceError = nil
   }
 
-  private func makeNote(content: String, imageData: Data? = nil, voiceMemoData: Data? = nil, voiceMemoDuration: TimeInterval? = nil, voiceMemoWaveform: [Float]? = nil, fileData: Data? = nil, fileName: String? = nil, fileSize: Int? = nil) -> Note {
+  private func makeNote(content: String, imageData: Data? = nil, voiceMemoData: Data? = nil, voiceMemoDuration: TimeInterval? = nil, voiceMemoWaveform: [Float]? = nil, fileData: Data? = nil, fileName: String? = nil, fileSize: Int? = nil, photoGroupId: UUID? = nil) -> Note {
     Note(
       contactId: contact.id,
       contactName: contact.name,
@@ -369,7 +467,8 @@ final class ChatViewModel {
       fileData: fileData,
       fileName: fileName,
       fileSize: fileSize,
-      profileImageData: contact.profileImageData
+      profileImageData: contact.profileImageData,
+      photoGroupId: photoGroupId
     )
   }
 
@@ -419,6 +518,66 @@ final class ChatViewModel {
     }
   }
 
+  func markVoiceMemosSaved(_ ids: Set<Note.ID>) {
+    savedVoiceMemoIDs.formUnion(ids)
+  }
+
+  /// 음성 메모 공유에 쓰는 항목입니다. 오디오 대신 변환 텍스트를 공유합니다 (#144).
+  /// 글은 공유할 앱을 고른 순간에 이어 붙이므로, 선택을 바꿀 때마다 긴 글을 다시 만들지 않습니다.
+  func voiceMemoShareItem(for notes: [Note]) -> VoiceMemoShareItem {
+    VoiceMemoShareItem(entries: notes.map { note in
+      VoiceMemoShareEntry(title: note.content, transcript: voiceMemoTranscript(for: note.id))
+    })
+  }
+
+  /// 변환이 끝난 음성 메모의 텍스트입니다. 아직 변환하지 않았거나 실패했으면 nil입니다.
+  func voiceMemoTranscript(for noteID: Note.ID) -> String? {
+    guard case let .transcribed(result) = voiceMemoStates[noteID] else { return nil }
+    return result.text
+  }
+
+  /// 파일·음성 말풍선을 파일 앱에 저장할 임시 파일입니다. 저장하는 순간에 만듭니다 (#152).
+  /// 길게 누른 시점이 아니라 지금 채팅에 있는 메모로 만들고, 만드는 동안 메모가 지워졌으면 nil입니다.
+  func fileAppExportURL(for noteID: Note.ID) async -> FileAppExportResult {
+    guard let note = messages.first(where: { $0.id == noteID }) else { return .removed }
+    let url: URL?
+    if note.voiceMemoData != nil {
+      url = await voiceMemoTransferURLs(for: [noteID])?.first
+    } else {
+      url = await FileTransferURL.prepare(for: note)
+    }
+    guard containsMessage(noteID) else {
+      // 만드는 동안 지워졌으면 방금 만든 임시 파일도 지운다(쓰기와 같은 줄에서 실행돼 쓰기 뒤에 지워진다).
+      FileTransferURL.removeTemporaryFile(for: noteID)
+      return .removed
+    }
+    return url.map(FileAppExportResult.ready) ?? .failed
+  }
+
+  /// 음성 메모를 파일 앱 저장용 임시 파일로 씁니다. 저장하는 순간에 부르므로 전사로 바뀐 최신 제목이 파일 이름이 됩니다.
+  /// 하나라도 준비하지 못하면 nil입니다 (#144).
+  /// 파일을 만드는 동안 전사가 끝나 제목이 바뀌면, 바뀐 제목으로 한 번 더 만듭니다.
+  func voiceMemoTransferURLs(for ids: [Note.ID]) async -> [URL]? {
+    for _ in 0..<2 {
+      var urls: [URL] = []
+      for id in ids {
+        guard let name = voiceMemoFileName(for: id), let data = messages.first(where: { $0.id == id })?.voiceMemoData else {
+          return nil
+        }
+        guard let url = await FileTransferURL.prepare(data: data, name: name, noteID: id) else { return nil }
+        urls.append(url)
+      }
+      let isUpToDate = zip(ids, urls).allSatisfy { id, url in url.lastPathComponent == voiceMemoFileName(for: id) }
+      if isUpToDate { return urls }
+    }
+    return nil
+  }
+
+  private func voiceMemoFileName(for id: Note.ID) -> String? {
+    guard let note = messages.first(where: { $0.id == id }), let data = note.voiceMemoData else { return nil }
+    return VoiceMemoExport.fileName(title: note.content, audioData: data)
+  }
+
   private func nextVoiceMemoNumber() -> Int {
     messages.filter { $0.voiceMemoData != nil }.count + 1
   }
@@ -449,24 +608,55 @@ final class ChatViewModel {
   }
 
   private func fetchLinkPreviewIfNeeded(for note: Note) {
-    guard let url = firstURL(in: note.content) else { return }
+    guard let url = firstURL(in: note.content),
+          requestedLinkPreviewNoteIds.insert(note.id).inserted
+    else { return }
 
     Task { @MainActor in
-      do {
-        let result = try await linkPreviewFetcher.fetchPreview(for: url)
-        try await linkPreviewRepository.save(noteId: note.id, result: result, fetchedAt: Date())
-        linkPreviews[note.id] = result
-      } catch {
-        logger.debug("Link preview unavailable: \(error.localizedDescription, privacy: .public)")
+      await fetchAndStoreLinkPreview(noteId: note.id, url: url)
+    }
+  }
+
+  /// 미리보기가 없는 링크 노트의 미리보기를 한 번에 몰아 요청하지 않고 하나씩 가져옵니다.
+  private func startLinkPreviewBackfill() {
+    let targets: [(noteId: Note.ID, url: URL)] = messages.compactMap { note in
+      guard linkPreviews[note.id] == nil,
+            let url = firstURL(in: note.content),
+            requestedLinkPreviewNoteIds.insert(note.id).inserted
+      else { return nil }
+      return (note.id, url)
+    }
+    guard !targets.isEmpty else { return }
+
+    let previousTask = linkPreviewBackfillTask
+    linkPreviewBackfillTask = Task { @MainActor in
+      await previousTask?.value
+      for target in targets {
+        await fetchAndStoreLinkPreview(noteId: target.noteId, url: target.url)
       }
     }
   }
 
+  private func fetchAndStoreLinkPreview(noteId: Note.ID, url: URL) async {
+    // 기다리는 동안이나 요청 중에 삭제된 노트의 미리보기를 저장하면, 삭제로 지운 캐시가 되살아난다.
+    guard containsMessage(noteId) else { return }
+    do {
+      let result = try await linkPreviewFetcher.fetchPreview(for: url)
+      guard containsMessage(noteId) else { return }
+      try await linkPreviewRepository.save(noteId: noteId, result: result, fetchedAt: Date())
+      guard containsMessage(noteId) else { return }
+      linkPreviews[noteId] = result
+    } catch {
+      logger.debug("Link preview unavailable: \(error.localizedDescription, privacy: .public)")
+    }
+  }
+
+  private func containsMessage(_ id: Note.ID) -> Bool {
+    messages.contains { $0.id == id }
+  }
+
   private func firstURL(in text: String) -> URL? {
-    let range = NSRange(text.startIndex..., in: text)
-    return (try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue))?
-      .firstMatch(in: text, range: range)?
-      .url
+    LinkPreviewURL.previewURL(in: text)
   }
 
   private func persistPendingMessage(id: PendingMessage.ID) {
@@ -502,7 +692,7 @@ final class ChatViewModel {
     }
   }
 
-  private static func compressedImageData(
+  private nonisolated static func compressedImageData(
     from data: Data,
     maxDimension: CGFloat = 1600
   ) -> Data? {
@@ -538,4 +728,12 @@ final class ChatViewModel {
   private func handle(_ error: Error) {
     persistenceError = "메모를 저장하거나 불러오지 못했습니다. 다시 시도해주세요."
   }
+}
+
+/// 파일 앱 저장용 임시 파일 준비 결과입니다 (#152).
+enum FileAppExportResult: Equatable {
+  case ready(URL)
+  /// 준비하는 동안 메모가 지워졌습니다. 아무것도 띄우지 않습니다.
+  case removed
+  case failed
 }

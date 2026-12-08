@@ -5,107 +5,102 @@
 //  Created by 이승진 on 7/14/26.
 //
 
-import SwiftData
 import SwiftUI
 
 struct MainTabView: View {
-  @Environment(\.modelContext) private var modelContext
   @State private var selectedTab: AppTab = .contacts
+  /// 검색 탭으로 오기 전에 있던 탭입니다. 검색을 닫으면 이 탭으로 돌아갑니다 (#150).
+  @State private var tabBeforeSearch: AppTab = .contacts
   let userProfile: UserProfile?
-  private let contactRepository: any ContactRepository
-  private let noteRepository: any NoteRepository
-  private let searchIndex: any SearchIndexing
-  private let noteImageAnalyzer: any NoteImageAnalyzing
-  private let noteImageAnalysisRepository: any NoteImageAnalysisRepository
-  private let linkPreviewFetcher: any NoteLinkPreviewFetching
-  private let noteLinkPreviewRepository: any NoteLinkPreviewRepository
-  private let labelTranslator: any LabelTranslating
-  private let noteVoiceTranscriber: any NoteVoiceTranscribing
-  private let noteVoiceTranscriptRepository: any NoteVoiceTranscriptRepository
-  private let accountResetService: AccountResetService
+  private let container: AppContainer
 
-  init(
-    userProfile: UserProfile? = nil,
-    contactRepository: any ContactRepository,
-    noteRepository: any NoteRepository,
-    searchIndex: any SearchIndexing,
-    noteImageAnalyzer: any NoteImageAnalyzing,
-    noteImageAnalysisRepository: any NoteImageAnalysisRepository,
-    linkPreviewFetcher: any NoteLinkPreviewFetching,
-    noteLinkPreviewRepository: any NoteLinkPreviewRepository,
-    labelTranslator: any LabelTranslating,
-    noteVoiceTranscriber: any NoteVoiceTranscribing,
-    noteVoiceTranscriptRepository: any NoteVoiceTranscriptRepository,
-    accountResetService: AccountResetService
-  ) {
+  init(userProfile: UserProfile? = nil, container: AppContainer) {
     self.userProfile = userProfile
-    self.contactRepository = contactRepository
-    self.noteRepository = noteRepository
-    self.searchIndex = searchIndex
-    self.noteImageAnalyzer = noteImageAnalyzer
-    self.noteImageAnalysisRepository = noteImageAnalysisRepository
-    self.linkPreviewFetcher = linkPreviewFetcher
-    self.noteLinkPreviewRepository = noteLinkPreviewRepository
-    self.labelTranslator = labelTranslator
-    self.noteVoiceTranscriber = noteVoiceTranscriber
-    self.noteVoiceTranscriptRepository = noteVoiceTranscriptRepository
-    self.accountResetService = accountResetService
+    self.container = container
   }
-  
+
   var body: some View {
     TabView(selection: $selectedTab) {
-      Tab(AppTab.contacts.title, systemImage: AppTab.contacts.systemImage, value: .contacts) {
+      Tab(value: AppTab.contacts) {
         NavigationStack {
           ContactsView(
             userProfile: userProfile,
-            contactRepository: contactRepository,
-            noteRepository: noteRepository,
-            noteImageAnalyzer: noteImageAnalyzer,
-            noteImageAnalysisRepository: noteImageAnalysisRepository,
-            linkPreviewFetcher: linkPreviewFetcher,
-            noteLinkPreviewRepository: noteLinkPreviewRepository,
-            labelTranslator: labelTranslator,
-            noteVoiceTranscriber: noteVoiceTranscriber,
-            noteVoiceTranscriptRepository: noteVoiceTranscriptRepository,
-            accountResetService: accountResetService
+            contactRepository: container.contactRepository,
+            noteRepository: container.noteRepository,
+            noteImageAnalyzer: container.noteImageAnalyzer,
+            noteImageAnalysisRepository: container.noteImageAnalysisRepository,
+            linkPreviewFetcher: container.linkPreviewFetcher,
+            noteLinkPreviewRepository: container.noteLinkPreviewRepository,
+            labelTranslator: container.labelTranslator,
+            noteVoiceTranscriber: container.noteVoiceTranscriber,
+            noteVoiceTranscriptRepository: container.noteVoiceTranscriptRepository,
+            accountResetService: container.accountResetService,
+            cloudSyncService: container.cloudSyncService,
+            groupRepository: container.groupService
           )
         }
+        // 탭바 선택색(보라)은 TabView의 tint를 쓰고, 화면 안의 기본 강조색은 검은색으로 덮어쓴다.
+        .tint(.gray950)
+      } label: {
+        AppTab.contacts.label
       }
       
-      Tab(AppTab.notes.title, systemImage: AppTab.notes.systemImage, value: .notes) {
+      Tab(value: AppTab.notes) {
         NavigationStack {
           NotesView(
-            noteRepository: noteRepository,
-            contactRepository: contactRepository,
-            noteImageAnalyzer: noteImageAnalyzer,
-            noteImageAnalysisRepository: noteImageAnalysisRepository,
-            linkPreviewFetcher: linkPreviewFetcher,
-            noteLinkPreviewRepository: noteLinkPreviewRepository,
-            labelTranslator: labelTranslator,
-            noteVoiceTranscriber: noteVoiceTranscriber,
-            noteVoiceTranscriptRepository: noteVoiceTranscriptRepository
+            noteRepository: container.noteRepository,
+            contactRepository: container.contactRepository,
+            noteImageAnalyzer: container.noteImageAnalyzer,
+            noteImageAnalysisRepository: container.noteImageAnalysisRepository,
+            linkPreviewFetcher: container.linkPreviewFetcher,
+            noteLinkPreviewRepository: container.noteLinkPreviewRepository,
+            labelTranslator: container.labelTranslator,
+            noteVoiceTranscriber: container.noteVoiceTranscriber,
+            noteVoiceTranscriptRepository: container.noteVoiceTranscriptRepository,
+            groupRepository: container.groupService
           )
         }
+        .tint(.gray950)
+      } label: {
+        AppTab.notes.label
       }
       
-      Tab(AppTab.search.title, systemImage: AppTab.search.systemImage, value: .search, role: .search) {
+      Tab(value: AppTab.search, role: .search) {
         NavigationStack {
           SearchView(
-            modelContext: modelContext,
-            noteRepository: noteRepository,
-            searchIndex: searchIndex,
-            noteImageAnalyzer: noteImageAnalyzer,
-            noteImageAnalysisRepository: noteImageAnalysisRepository,
-            linkPreviewFetcher: linkPreviewFetcher,
-            noteLinkPreviewRepository: noteLinkPreviewRepository,
-            labelTranslator: labelTranslator,
-            noteVoiceTranscriber: noteVoiceTranscriber,
-            noteVoiceTranscriptRepository: noteVoiceTranscriptRepository
+            noteRepository: container.noteRepository,
+            contactRepository: container.contactRepository,
+            searchIndex: container.searchIndex,
+            noteImageAnalyzer: container.noteImageAnalyzer,
+            noteImageAnalysisRepository: container.noteImageAnalysisRepository,
+            linkPreviewFetcher: container.linkPreviewFetcher,
+            noteLinkPreviewRepository: container.noteLinkPreviewRepository,
+            labelTranslator: container.labelTranslator,
+            noteVoiceTranscriber: container.noteVoiceTranscriber,
+            noteVoiceTranscriptRepository: container.noteVoiceTranscriptRepository,
+            onClose: closeSearch
           )
         }
+        .tint(.gray950)
+      } label: {
+        AppTab.search.label
       }
     }
     .tint(.violet500)
+    .onChange(of: selectedTab) { oldTab, newTab in
+      if newTab == .search, oldTab != .search {
+        tabBeforeSearch = oldTab
+      }
+    }
+  }
+
+  /// 검색창을 닫으면 검색 전 탭으로 돌아간다.
+  /// 사용자가 다른 탭을 골라 검색창이 닫힌 경우에는 고른 탭을 그대로 둔다(탭 선택이 먼저 반영되도록 한 박자 늦게 확인).
+  private func closeSearch() {
+    Task { @MainActor in
+      guard selectedTab == .search else { return }
+      selectedTab = tabBeforeSearch
+    }
   }
 }
 
@@ -125,30 +120,28 @@ private enum AppTab: Hashable {
     }
   }
   
-  var systemImage: String {
+  var icon: ImageResource {
     switch self {
     case .contacts:
-      "person.crop.circle"
+      .person
     case .notes:
-      "note.text"
+      .card
     case .search:
-      "magnifyingglass"
+      .search
+    }
+  }
+
+  var label: some View {
+    Label {
+      Text(title)
+    } icon: {
+      Image(icon)
+        .renderingMode(.template)
     }
   }
 }
 
 #Preview {
-  MainTabView(
-    contactRepository: PreviewRepositories.contact,
-    noteRepository: PreviewRepositories.note,
-    searchIndex: PreviewRepositories.searchIndex,
-    noteImageAnalyzer: PreviewRepositories.noteImageAnalyzer,
-    noteImageAnalysisRepository: PreviewRepositories.noteImageAnalysis,
-    linkPreviewFetcher: PreviewRepositories.linkPreviewFetcher,
-    noteLinkPreviewRepository: PreviewRepositories.noteLinkPreview,
-    labelTranslator: PreviewRepositories.labelTranslator,
-    noteVoiceTranscriber: PreviewRepositories.noteVoiceTranscriber,
-    noteVoiceTranscriptRepository: PreviewRepositories.noteVoiceTranscript,
-    accountResetService: PreviewRepositories.accountReset
-  )
+  MainTabView(container: PreviewRepositories.appContainer)
+    .previewModelContainer()
 }

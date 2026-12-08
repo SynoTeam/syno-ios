@@ -44,6 +44,9 @@ final class StoredNote {
   /// 저장 생성 시각입니다.
   var createdAt: Date = Date()
 
+  /// 여러 장을 한 번에 보낸 사진의 묶음 식별자입니다.
+  var photoGroupId: UUID?
+
   init(
     id: UUID,
     contactId: UUID?,
@@ -59,7 +62,8 @@ final class StoredNote {
     profileImageData: Data?,
     isFavorite: Bool,
     isPinned: Bool = false,
-    createdAt: Date = Date()
+    createdAt: Date = Date(),
+    photoGroupId: UUID? = nil
   ) {
     self.id = id
     self.contactId = contactId
@@ -76,65 +80,6 @@ final class StoredNote {
     self.isFavorite = isFavorite
     self.isPinned = isPinned
     self.createdAt = createdAt
-  }
-
-  convenience init(note: Note) {
-    self.init(
-      id: note.id,
-      contactId: note.contactId,
-      contactName: note.contactName,
-      content: note.content,
-      imageData: note.imageData,
-      voiceMemoData: note.voiceMemoData,
-      voiceMemoDuration: note.voiceMemoDuration,
-      voiceMemoWaveform: note.voiceMemoWaveform,
-      fileData: note.fileData,
-      fileName: note.fileName,
-      fileSize: note.fileSize,
-      profileImageData: note.profileImageData,
-      isFavorite: note.isFavorite,
-      isPinned: note.isPinned,
-      createdAt: note.createdAt
-    )
-  }
-}
-
-extension StoredNote {
-  func update(with note: Note) {
-    contactId = note.contactId
-    contactName = note.contactName
-    content = note.content
-    imageData = note.imageData
-    voiceMemoData = note.voiceMemoData
-    voiceMemoDuration = note.voiceMemoDuration
-    voiceMemoWaveform = note.voiceMemoWaveform
-    fileData = note.fileData
-    fileName = note.fileName
-    fileSize = note.fileSize
-    profileImageData = note.profileImageData
-    isFavorite = note.isFavorite
-    isPinned = note.isPinned
-    createdAt = note.createdAt
-  }
-
-  /// 저장된 노트를 화면에서 사용하는 `Note` 엔티티로 변환합니다.
-  var note: Note {
-    Note(
-      id: id,
-      contactId: contactId,
-      contactName: contactName,
-      content: content,
-      createdAt: createdAt,
-      imageData: imageData,
-      voiceMemoData: voiceMemoData,
-      voiceMemoDuration: voiceMemoDuration,
-      voiceMemoWaveform: voiceMemoWaveform,
-      fileData: fileData,
-      fileName: fileName,
-      fileSize: fileSize,
-      profileImageData: profileImageData,
-      isFavorite: isFavorite,
-      isPinned: isPinned
-    )
+    self.photoGroupId = photoGroupId
   }
 }

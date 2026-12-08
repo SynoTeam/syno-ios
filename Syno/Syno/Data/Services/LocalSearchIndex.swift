@@ -19,12 +19,18 @@ final class LocalSearchIndex: SearchIndexing {
     self.embeddingProvider = embeddingProvider
   }
 
+  /// 같은 키의 문서가 중복으로 들어오면 먼저 나온 것만 남깁니다.
+  private nonisolated static func uniqueByKey(_ documents: [SearchDocument]) -> [SearchDocument] {
+    var seen = Set<SearchDocumentKey>()
+    return documents.filter { seen.insert($0.key).inserted }
+  }
+
   func index(_ document: SearchDocument) async {
     await backfill([document], batchSize: 1)
   }
 
   func backfill(_ documents: [SearchDocument], batchSize: Int = 20) async {
-    let eligibleDocuments = documents.filter(\.isSemanticEligible)
+    let eligibleDocuments = Self.uniqueByKey(documents).filter(\.isSemanticEligible)
     guard !eligibleDocuments.isEmpty else { return }
     do {
       var noteCache = try await repository.noteEmbeddings()
@@ -71,11 +77,13 @@ final class LocalSearchIndex: SearchIndexing {
     for query: String,
     documents: [SearchDocument]
   ) async -> [SearchDocumentKey: Double] {
+    // 같은 키의 문서가 서로 다른 텍스트로 중복되면 임베딩 생성과 점수 계산이 어긋나므로 먼저 하나로 줄입니다.
+    let documents = Self.uniqueByKey(documents)
     guard !documents.isEmpty else { return [:] }
     let eligibleDocuments = documents.filter(\.isSemanticEligible)
     guard !eligibleDocuments.isEmpty else {
       logger.debug(
-        "Query embedding skipped; all documents use short-text bi-gram fallback query=\(query, privacy: .public)"
+        "Query embedding skipped; all documents use short-text bi-gram fallback queryLength=\(query.count)"
       )
       return fallbackScores(for: query, documents: documents)
     }
@@ -84,11 +92,11 @@ final class LocalSearchIndex: SearchIndexing {
     do {
       queryEmbedding = try await embeddingProvider.embedding(for: query)
       logger.debug(
-        "Query embedding succeeded query=\(query, privacy: .public) dimensions=\(queryEmbedding.count)"
+        "Query embedding succeeded queryLength=\(query.count) dimensions=\(queryEmbedding.count)"
       )
     } catch {
       logger.debug(
-        "Query embedding failed; using bi-gram fallback query=\(query, privacy: .public) error=\(String(describing: error), privacy: .public)"
+        "Query embedding failed; using bi-gram fallback queryLength=\(query.count) domain=\((error as NSError).domain, privacy: .public) code=\((error as NSError).code)"
       )
       return fallbackScores(for: query, documents: documents)
     }
@@ -110,7 +118,8 @@ final class LocalSearchIndex: SearchIndexing {
       let addedContactVectors = additions.contacts.reduce(into: [Contact.ID: [Double]]()) {
         $0[$1.contactId] = $1.vector
       }
-      return Dictionary(uniqueKeysWithValues: documents.map { document in
+      // 같은 키의 문서가 중복으로 들어와도 죽지 않도록 먼저 나온 것을 씁니다.
+      return Dictionary(documents.map { document in
         let vector: [Double]?
         if !document.isSemanticEligible {
           vector = nil
@@ -150,10 +159,10 @@ final class LocalSearchIndex: SearchIndexing {
           )
         }
         return (document.key, score)
-      })
+      }, uniquingKeysWith: { first, _ in first })
     } catch {
       logger.debug(
-        "Semantic scoring pipeline failed; using bi-gram fallback query=\(query, privacy: .public) error=\(String(describing: error), privacy: .public)"
+        "Semantic scoring pipeline failed; using bi-gram fallback queryLength=\(query.count) domain=\((error as NSError).domain, privacy: .public) code=\((error as NSError).code)"
       )
       return fallbackScores(for: query, documents: documents)
     }
@@ -216,7 +225,7 @@ final class LocalSearchIndex: SearchIndexing {
     documents: [SearchDocument]
   ) -> [SearchDocumentKey: Double] {
     Dictionary(
-      uniqueKeysWithValues: documents.map { document in
+      documents.map { document in
         let score = characterNGramSimilarity(query, document.text)
         logScore(
           document: document,
@@ -226,7 +235,8 @@ final class LocalSearchIndex: SearchIndexing {
           path: "bi-gram"
         )
         return (document.key, score)
-      }
+      },
+      uniquingKeysWith: { first, _ in first }
     )
   }
 
@@ -241,7 +251,7 @@ final class LocalSearchIndex: SearchIndexing {
     let normalizedText = normalizedScore.map { String(format: "%.6f", $0) } ?? "n/a"
     let fallbackText = fallbackScore.map { String(format: "%.6f", $0) } ?? "n/a"
     logger.debug(
-      "Search score sourceId=\(document.key.sourceId.uuidString, privacy: .public) text=\(document.text, privacy: .public) rawCosine=\(rawCosineText, privacy: .public) normalizedSemanticScore=\(normalizedText, privacy: .public) biGramScore=\(fallbackText, privacy: .public) path=\(path, privacy: .public)"
+      "Search score sourceId=\(document.key.sourceId.uuidString, privacy: .public) rawCosine=\(rawCosineText, privacy: .public) normalizedSemanticScore=\(normalizedText, privacy: .public) biGramScore=\(fallbackText, privacy: .public) path=\(path, privacy: .public)"
     )
   }
 

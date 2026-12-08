@@ -117,7 +117,8 @@ final class AccountResetServiceTests: XCTestCase {
       StoredNoteEmbedding.self,
       StoredNoteImageAnalysis.self,
       StoredNoteLinkPreview.self,
-      configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+      StoredNoteVoiceTranscript.self,
+      configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
     )
   }
 }

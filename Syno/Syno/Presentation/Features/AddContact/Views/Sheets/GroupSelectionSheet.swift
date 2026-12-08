@@ -1,16 +1,9 @@
-import SwiftData
 import SwiftUI
 
-/// `StoredGroup`을 단일 소스로 사용해 연락처 그룹을 선택하는 바텀시트입니다.
+/// 연락처 그룹을 고르거나 새 그룹을 만들어 고르는 바텀시트입니다.
 struct GroupSelectionSheet: View {
   @Environment(\.dismiss) private var dismiss
-  @Environment(\.modelContext) private var modelContext
-  @Query(sort: \StoredGroup.sortIndex) private var storedGroups: [StoredGroup]
-
-  @State private var draftGroup: String
-  @State private var newGroup = ""
-  @State private var isAddingNewGroup = false
-  @State private var isShowingGroupManagement = false
+  @State private var viewModel: GroupSelectionViewModel
   @State private var toast: Toast?
   @FocusState private var isNewGroupFieldFocused: Bool
 
@@ -18,10 +11,12 @@ struct GroupSelectionSheet: View {
 
   init(
     selectedGroup: String,
-    existingGroups _: [String] = [],
+    groupRepository: any GroupRepository,
     onApply: @escaping (String) -> Void
   ) {
-    _draftGroup = State(initialValue: selectedGroup)
+    _viewModel = State(
+      initialValue: GroupSelectionViewModel(selectedGroup: selectedGroup, groupRepository: groupRepository)
+    )
     self.onApply = onApply
   }
 
@@ -31,26 +26,18 @@ struct GroupSelectionSheet: View {
         title: "그룹 선택",
         onCancel: { dismiss() }
       ) {
-        onApply(canonicalGroupName(for: draftGroup))
-        dismiss()
+        applySelection()
       }
 
       ScrollView {
         VStack(spacing: 8) {
           groupRow(title: "선택 안 함", group: "")
 
-          ForEach(storedGroups, id: \.persistentModelID) { group in
+          ForEach(viewModel.groups) { group in
             groupRow(title: group.name, group: group.name)
           }
 
           addNewGroupRow
-
-          Button("그룹 편집") {
-            isShowingGroupManagement = true
-          }
-          .typeStyle(.subheadline)
-          .foregroundStyle(.gray600)
-          .frame(maxWidth: .infinity, minHeight: 44)
         }
         .padding(.horizontal, 16)
         .padding(.top, 8)
@@ -60,23 +47,31 @@ struct GroupSelectionSheet: View {
     }
     .padding(.top, 32)
     .background(Color.gray50)
-    .sheet(isPresented: $isShowingGroupManagement) {
-      GroupManagementSheet()
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
-    }
     .toast(item: $toast)
+    .onAppear {
+      viewModel.load()
+    }
+    .onChange(of: viewModel.failureMessage) { _, message in
+      guard let message else {
+        return
+      }
+      toast = Toast(message: message, style: .failure)
+      viewModel.failureMessage = nil
+    }
   }
 
   private func groupRow(title: String, group: String) -> some View {
-    let isSelected = draftGroup == group
+    let isSelected = viewModel.selectedGroup == group
 
     return Button {
-      draftGroup = group
+      viewModel.select(group)
+      isNewGroupFieldFocused = false
     } label: {
       HStack(spacing: 8) {
-        Image(systemName: "checkmark")
-          .font(.system(size: 15, weight: .semibold))
+        Image(.check)
+          .resizable()
+          .renderingMode(.template)
+          .frame(width: 20, height: 20)
           .foregroundStyle(.violet500)
           .opacity(isSelected ? 1 : 0)
 
@@ -98,74 +93,78 @@ struct GroupSelectionSheet: View {
 
   @ViewBuilder
   private var addNewGroupRow: some View {
-    if isAddingNewGroup {
+    if viewModel.isAddingNewGroup {
       HStack(spacing: 12) {
-        TextField("그룹 이름", text: newGroupBinding)
+        TextField("그룹 이름", text: $viewModel.newGroupName)
           .typeStyle(.body)
           .foregroundStyle(.gray950)
           .lineLimit(1)
           .focused($isNewGroupFieldFocused)
           .onAppear { isNewGroupFieldFocused = true }
           .submitLabel(.done)
-          .onSubmit(confirmNewGroup)
+          .onSubmit { confirmNewGroup() }
 
-        Button("추가", action: confirmNewGroup)
-          .typeStyle(.subheadline)
-          .foregroundStyle(.violet500)
-          .buttonStyle(.plain)
+        Button(action: clearOrCancelNewGroup) {
+          Image(.xCircle)
+            .resizable()
+            .renderingMode(.template)
+            .frame(width: 20, height: 20)
+            .foregroundStyle(.gray300)
+        }
+        .buttonStyle(.plain)
+        // 입력이 비어 있으면 지울 내용이 없고 입력 행을 닫으므로 동작에 맞게 안내한다.
+        .accessibilityLabel(viewModel.newGroupName.isEmpty ? "그룹 추가 취소" : "입력 지우기")
       }
       .padding(.horizontal, 20)
       .frame(height: 54)
       .frame(maxWidth: .infinity)
       .background(.white)
-      .clipShape(RoundedRectangle(cornerRadius: 16))
+      .clipShape(RoundedRectangle(cornerRadius: 9999))
     } else {
       Button {
-        isAddingNewGroup = true
+        viewModel.startAddingGroup()
         isNewGroupFieldFocused = true
       } label: {
-        Label("그룹 추가하기", systemImage: "plus.circle.fill")
+        Label("그룹 추가하기", icon: .plusCircle)
           .typeStyle(.calloutEmphasized)
           .foregroundStyle(.violet500)
           .frame(maxWidth: .infinity, alignment: .leading)
           .padding(.horizontal, 20)
           .frame(height: 54)
           .background(.white)
-          .clipShape(RoundedRectangle(cornerRadius: 16))
+          .clipShape(RoundedRectangle(cornerRadius: 9999))
       }
       .buttonStyle(.plain)
     }
   }
 
-  private var newGroupBinding: Binding<String> {
-    Binding(
-      get: { newGroup },
-      set: { newGroup = String($0.prefix(20)) }
-    )
-  }
-
-  private func confirmNewGroup() {
-    do {
-      let group = try GroupService(modelContext: modelContext).createGroup(named: newGroup)
-      if let group {
-        draftGroup = group.name
-      }
-      newGroup = ""
-      isAddingNewGroup = false
+  private func clearOrCancelNewGroup() {
+    viewModel.clearOrCancelNewGroup()
+    if !viewModel.isAddingNewGroup {
       isNewGroupFieldFocused = false
-    } catch {
-      toast = Toast(message: "그룹 추가에 실패했습니다", style: .failure)
     }
   }
 
-  private func canonicalGroupName(for group: String) -> String {
-    storedGroups.first {
-      $0.name.compare(group, options: .caseInsensitive) == .orderedSame
-    }?.name ?? group
+  private func confirmNewGroup() {
+    if viewModel.confirmNewGroup() {
+      isNewGroupFieldFocused = false
+    }
+  }
+
+  /// 새 그룹을 입력하던 중에 상단 완료를 눌러도 그 그룹을 만들어 선택하고 닫습니다.
+  private func applySelection() {
+    guard let group = viewModel.apply() else {
+      return
+    }
+    onApply(group)
+    dismiss()
   }
 }
 
 #Preview {
-  GroupSelectionSheet(selectedGroup: "커피챗") { _ in }
-    .modelContainer(for: [StoredGroup.self], inMemory: true)
+  GroupSelectionSheet(
+    selectedGroup: "커피챗",
+    groupRepository: PreviewRepositories.appContainer.groupService
+  ) { _ in }
+    .previewModelContainer()
 }

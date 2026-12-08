@@ -19,13 +19,15 @@ struct AddContactSelectionRow: View {
     Button(action: action) {
       HStack {
         Text(title)
-          .typeStyle(.body)
-          .foregroundStyle(.gray950)
+          .typeStyle(.bodyEmphasized)
+          .foregroundStyle(.gray900)
 
         Spacer()
 
-        Image(systemName: "chevron.right")
-          .font(.system(size: 18, weight: .semibold))
+        Image(.chevronRight)
+          .resizable()
+          .renderingMode(.template)
+          .frame(width: 20, height: 20)
           .foregroundStyle(.gray500)
       }
       .frame(minHeight: 54)

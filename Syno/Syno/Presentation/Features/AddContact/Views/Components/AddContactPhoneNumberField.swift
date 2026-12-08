@@ -32,12 +32,14 @@ struct AddContactPhoneNumberField: View {
             .typeStyle(.subheadline)
             .foregroundStyle(.gray950)
 
-          Image(systemName: "chevron.down")
-            .font(.system(size: 14, weight: .semibold))
+          Image(.chevronDown)
+            .resizable()
+            .renderingMode(.template)
+            .frame(width: 20, height: 20)
             .foregroundStyle(.gray500)
         }
         .frame(width: 73, height: 38)
-        .background(.gray100)
+        .background(.gray50)
         .clipShape(RoundedRectangle(cornerRadius: 12))
       }
       .buttonStyle(.plain)
@@ -51,6 +53,22 @@ struct AddContactPhoneNumberField: View {
         .focused(focusedField, equals: .phone)
         .submitLabel(.next)
         .onSubmit(onSubmit)
+
+      if focusedField.wrappedValue == .phone {
+        AddContactClearButton {
+          phone = ""
+          focusedField.wrappedValue = .phone
+        }
+      }
+    }
+    // 전화번호 키패드에는 return 키가 없어서 다음 필드로 넘어갈 버튼을 키보드 위에 둔다.
+    .toolbar {
+      ToolbarItemGroup(placement: .keyboard) {
+        if focusedField.wrappedValue == .phone {
+          Spacer()
+          Button("다음", action: onSubmit)
+        }
+      }
     }
   }
 

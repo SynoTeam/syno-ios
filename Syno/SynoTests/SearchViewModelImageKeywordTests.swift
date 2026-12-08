@@ -8,7 +8,7 @@ final class SearchViewModelImageKeywordTests: XCTestCase {
     let container = try ModelContainer(
       for: StoredContact.self,
       StoredNote.self,
-      configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+      configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
     )
     let noteId = UUID()
     container.mainContext.insert(
@@ -28,7 +28,8 @@ final class SearchViewModelImageKeywordTests: XCTestCase {
     )
     defaults.removePersistentDomain(forName: "SearchViewModelImageKeywordTests")
     let viewModel = SearchViewModel(
-      modelContext: container.mainContext,
+      noteRepository: SwiftDataNoteRepository(modelContext: container.mainContext),
+      contactRepository: SwiftDataContactRepository(modelContext: container.mainContext),
       searchIndex: EmptySearchIndex(),
       noteImageAnalysisRepository: ImageAnalysisRepositoryStub(
         analyses: [
@@ -38,6 +39,7 @@ final class SearchViewModelImageKeywordTests: XCTestCase {
           )
         ]
       ),
+      noteVoiceTranscriptRepository: EmptyVoiceTranscriptRepositoryStub(),
       labelTranslator: StaticLabelDictionary(
         translations: ["cat": "고양이"]
       ),

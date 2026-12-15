@@ -51,7 +51,7 @@ struct VoiceMemoArchiveFormatTests {
     ("메모", Data("FORM".utf8) + Data([0, 0, 0, 0]) + Data("AIFF".utf8), "메모.aiff"),
     // 알 수 없는 형식은 앱 녹음 형식(m4a)으로 본다
     ("메모", Data([0x00]), "메모.m4a"),
-  ])
+  ] as [(String, Data, String)])
   func fileName(title: String, data: Data, expected: String) {
     #expect(VoiceMemoExport.fileName(title: title, audioData: data) == expected)
   }

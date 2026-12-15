@@ -1,4 +1,4 @@
-protocol TextEmbeddingProviding: Sendable {
+nonisolated protocol TextEmbeddingProviding: Sendable {
   func embedding(for text: String) async throws -> [Double]
 }
 

@@ -77,8 +77,7 @@ struct SearchView: View {
     // 검색창 밖의 빈 곳을 탭하면 키보드를 내린다.
     .dismissKeyboardOnTap($isSearchFocused)
     .navigationBarTitleDisplayMode(.inline)
-    // 제목도 버튼도 없는 빈 바가 검색창 활성 여부에 따라 접히고 나타나며 내용을 밀지 않도록 숨긴다.
-    .toolbar(.hidden, for: .navigationBar)
+    .hidesEmptyNavigationBarBeforeIOS27()
     // 채팅이 열려 있는 동안 탭바를 숨긴다. 열려 있지 않을 때는 .automatic으로 둔다.
     .toolbar(selectedResult != nil ? .hidden : .automatic, for: .tabBar)
     .navigationDestination(isPresented: isShowingResult) {
@@ -374,6 +373,19 @@ struct SearchView: View {
         voiceTranscriptRepository: noteVoiceTranscriptRepository,
         analytics: analytics
       )
+    }
+  }
+}
+
+private extension View {
+  /// iOS 26: 제목도 버튼도 없는 빈 바가 검색창 활성 여부에 따라 접히고 나타나며 내용을 밀지 않도록 숨긴다.
+  /// iOS 27: 검색 탭의 검색창이 내비게이션 바에 표시되므로 숨기면 검색창도 사라진다. 그대로 둔다 (#168).
+  @ViewBuilder
+  func hidesEmptyNavigationBarBeforeIOS27() -> some View {
+    if #available(iOS 27, *) {
+      self
+    } else {
+      toolbar(.hidden, for: .navigationBar)
     }
   }
 }

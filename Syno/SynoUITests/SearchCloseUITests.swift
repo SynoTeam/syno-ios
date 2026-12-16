@@ -49,7 +49,9 @@ final class SearchCloseUITests: XCTestCase {
     let field = app.searchFields.firstMatch
     XCTAssertTrue(field.waitForExistence(timeout: 5))
     field.tap()
-    field.typeText("메시지")
+    // 결과가 없는 검색어를 써서 화면 가운데를 확실한 빈 곳으로 만든다.
+    // iOS 27에서는 검색창이 위로 올라가 결과 목록이 가운데를 채우므로, 결과가 있으면 결과를 누르게 된다 (#168).
+    field.typeText("qzxjv")
 
     app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     sleep(1)

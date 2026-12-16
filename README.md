@@ -90,7 +90,7 @@ Syno/Syno
 
 ## 요구 사항
 
-- Xcode 26 이상
+- Xcode 27.2 이상 (2027년 4월부터 App Store 업로드에 iOS 27 SDK 필요)
 - iOS 26.0+ (Share Extension), iOS 26.2+ (메인 앱)
 - Swift 5
 
@@ -141,7 +141,7 @@ xcodebuild test \
   -project Syno/Syno.xcodeproj \
   -scheme Syno \
   -testPlan Unit \
-  -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.2' \
+  -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.2' \
   CODE_SIGN_IDENTITY=- \
   CODE_SIGN_STYLE=Manual \
   DEVELOPMENT_TEAM= \

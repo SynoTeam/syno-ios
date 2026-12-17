@@ -64,13 +64,38 @@
 
 결과: 20개 중 12개를 잡았습니다. 못 잡은 8개 중 7개는 "원본을 지울 때 파생 데이터도 지우는가"였고, 테스트 5개를 추가해 7개 모두 잡는 것을 확인했습니다. 파생 데이터 삭제 누락은 이전에도 반복된 버그(#46, #74)인데, 그동안은 버그가 난 경로에만 테스트가 있었습니다.
 
+### 2차 (2026-12-17, 17개)
+
+| 영역 | 변이 | 결과 | 잡은 테스트 |
+| --- | --- | --- | --- |
+| 링크 | scheme 없이 쓴 주소를 https로 바꾸지 않음 | 잡음 | `LinkPreviewURLTests` |
+| 링크 | 네이버 블로그 모바일 변환을 경로 3단 이상에도 적용 | 잡음 | `LinkPreviewURLTests` |
+| 링크 | og:image의 http를 https로 바꾸지 않음 | 잡음 | `OpenGraphMetadataTests` |
+| 링크 | 제목에서 og:title보다 `<title>`을 먼저 씀 | 못 잡음 | 아래 "남은 빈틈" |
+| 링크 | 채팅을 다시 열 때 같은 미리보기를 또 요청 | 잡음 | `ChatLinkPreviewBackfillTests` |
+| 음성 | 음수 위치로 이동을 막지 않음 | 잡음 | `VoiceMemoPlaybackControllerTests` |
+| 음성 | 멈춘 플레이어의 늦은 종료 알림을 무시하지 않음 | 못 잡음 (같은 동작) | 아래 설명 |
+| 음성 | 목록에 남아 있는 메모의 재생을 멈춤 | 잡음 | `VoiceMemoPlaybackControllerTests` |
+| 음성 | 파일 이름 자르기가 200바이트를 1바이트 넘김 | 잡음 | `VoiceMemoArchiveFormatTests` |
+| 그룹 | 새 그룹 이름 20자 제한을 21자로 | 잡음 | `GroupSelectionViewModelTests` |
+| 그룹 | 그룹 이름 비교에서 대소문자 구분 | 잡음 | `GroupServiceTests` 4개 |
+| 그룹 | 순서 저장 시 중복 그룹 행을 지우지 않음 | 잡음 | `testUpdateSortOrderMergesDuplicateRowsIntoTheShownName` |
+| 공유 | 목록에 내 프로필 포함 | 잡음 | `ShareContactListTests` |
+| 공유 | 연락처별 최근 노트로 오래된 노트를 고름 | 잡음 | `ShareContactListTests` |
+| 공유 | 목록에서 숨겨진 연락처도 선택된 것으로 봄 | 잡음 | `ShareContactListTests` |
+| iCloud | 설정한 적 없으면 동기화 꺼짐 | 잡음 | `CloudSyncPreferenceTests`, `CloudSyncSettingsViewModelTests` |
+| iCloud | 켜기/끄기 재시작 안내 문구가 반대 | 잡음 | `CloudSyncSettingsViewModelTests` 2개 |
+
+결과: 17개 중 15개를 잡았습니다. 늦은 종료 알림 변이는 플레이어를 바꿀 때 앞 플레이어의 알림을 먼저 끊기(`reset`) 때문에 동작이 달라지지 않습니다. 같은 동작을 두 번 막는 방어 코드라 테스트를 더하지 않았습니다.
+
 ## 남은 빈틈
 
 - **검색 품질**: "이 검색어로 이 노트가 나와야 한다"를 확인하는 테스트가 없습니다. 의미 점수 기준값(0.6)을 바꿔도 아무 테스트도 실패하지 않습니다. 골든 쿼리 세트와 측정 하네스로 다룹니다.
 - **실제 Vision 사용**: `VisionNoteImageAnalyzerTests`는 테스트 대역 없이 실제 OCR을 돌립니다. Vision 연결 확인용으로 두되, 결과가 흔들리면 Spike로 옮깁니다.
 - **검색 색인 제거 호출**: 저장소 테스트는 검색 색인 없이(`searchIndex: nil`) 만들어서, 삭제할 때 색인에서 문서를 빼는 비동기 호출은 확인하지 않습니다. 저장된 임베딩 행이 지워지는 것은 확인합니다.
 - **미디어만 삭제한 뒤의 파생 데이터**: 저장공간 관리의 미디어 삭제(`deleteNoteMedia`, `deleteAllNoteMedia`)는 사진·음성·파일 원본만 비웁니다. 음성 전사와 이미지 분석(OCR, 라벨)은 그대로 남습니다. 의도한 정책인지 정해지지 않았습니다.
-- **아직 변이 검사를 하지 않은 영역**: 채팅·링크 미리보기, 음성 메모, 그룹, iCloud 설정
+- **링크 미리보기 제목 순서**: `URLSessionLinkPreviewFetcher`가 og:title → `<title>` → 호스트 순으로 제목을 고르는 규칙은 네트워크 요청과 한 함수에 있어 테스트가 없습니다. 고르는 부분을 순수 함수로 떼어내야 테스트할 수 있습니다.
+- **아직 변이 검사를 하지 않은 영역**: 사진 미리보기, 연락처 편집, 노트 목록, 화면(View) 코드
 
 ## 정리한 테스트
 

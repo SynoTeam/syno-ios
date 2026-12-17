@@ -70,6 +70,9 @@ final class ChatVoiceMemoPreviewUITests: XCTestCase {
     XCTAssertTrue(contactRow.waitForExistence(timeout: 5))
     contactRow.tap()
     XCTAssertTrue(app.scrollViews["chat.messageList"].waitForExistence(timeout: 5), "채팅방이 열리지 않았습니다")
-    sleep(1)
+    // 채팅은 열리면서 맨 아래로 스크롤한다. 말풍선 위치가 멈춘 뒤에 누른다.
+    let latestMessage = app.staticTexts["마지막 메시지"]
+    XCTAssertTrue(latestMessage.waitUntilHittable(timeout: 5), "마지막 메시지가 보이지 않습니다")
+    XCTAssertNotNil(latestMessage.settledFrame(timeout: 5), "채팅 스크롤이 멈추지 않았습니다")
   }
 }

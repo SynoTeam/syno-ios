@@ -2,7 +2,8 @@ import UIKit
 import XCTest
 @testable import Syno
 
-final class ChatViewModelImageAnalysisTests: XCTestCase {
+/// 채팅 화면의 사진 분석, 메시지 검색, 날짜 묶음, 전송 실패 재시도, 링크 미리보기 반영 순서 규칙입니다 (#18, #34, #116).
+final class ChatViewModelTests: XCTestCase {
   @MainActor
   func testImageAnalysisFailureDoesNotUndoSavedImageNote() async throws {
     let noteRepository = NoteRepositorySpy()

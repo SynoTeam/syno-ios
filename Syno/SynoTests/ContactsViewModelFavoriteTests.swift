@@ -1,6 +1,7 @@
 import XCTest
 @testable import Syno
 
+/// 연락처 즐겨찾기 전환과 저장 실패 시 상태 복구 규칙입니다 (#24).
 final class ContactsViewModelFavoriteTests: XCTestCase {
   @MainActor
   func testFavoriteCanBeToggledAndRestored() async {

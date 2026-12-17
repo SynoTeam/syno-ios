@@ -1,6 +1,7 @@
 import XCTest
 @testable import Syno
 
+/// 연락처 전화번호의 하이픈 표시와 저장 형식 규칙입니다 (#26).
 final class ContactPhoneNumberFormatterTests: XCTestCase {
   func testDigitsOnlyRemovesHyphensAndWhitespace() {
     XCTAssertEqual(

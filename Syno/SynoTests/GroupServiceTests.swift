@@ -2,6 +2,7 @@ import SwiftData
 import XCTest
 @testable import Syno
 
+/// 그룹 생성, 삭제, 순서 저장과 중복 그룹 행 처리 규칙입니다 (#32, #120).
 final class GroupServiceTests: XCTestCase {
   @MainActor
   func testBackfillCreatesDistinctGroupsFromExistingContacts() async throws {

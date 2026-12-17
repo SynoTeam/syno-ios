@@ -1,6 +1,7 @@
 import XCTest
 @testable import Syno
 
+/// 노트 목록의 연락처별 최신 노트, 즐겨찾기, 고정, 필터 규칙입니다 (#14, #32).
 final class NotesViewModelTests: XCTestCase {
   @MainActor
   func testReplaceNotesKeepsLatestNoteForEachContact() async {

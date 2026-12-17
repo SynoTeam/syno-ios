@@ -54,7 +54,7 @@ final class SearchCloseUITests: XCTestCase {
     field.typeText("qzxjv")
 
     app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-    sleep(1)
+    XCTAssertTrue(field.waitForKeyboardFocus(false, timeout: 3), "빈 곳을 눌렀는데 키보드가 내려가지 않았습니다")
 
     XCTAssertTrue(app.searchFields.firstMatch.exists, "키보드만 내렸는데 검색이 닫혔습니다")
   }

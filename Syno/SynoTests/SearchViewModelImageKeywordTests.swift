@@ -2,6 +2,7 @@ import SwiftData
 import XCTest
 @testable import Syno
 
+/// 전체 검색에서 사진 라벨을 한국어로 찾고, 사전에 없는 영어 라벨은 그대로 찾는 규칙입니다 (#18, #20).
 final class SearchViewModelImageKeywordTests: XCTestCase {
   @MainActor
   func testImageLabelsMatchInKoreanAndPreserveUnmappedEnglish() async throws {

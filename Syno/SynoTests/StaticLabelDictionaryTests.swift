@@ -1,6 +1,7 @@
 import XCTest
 @testable import Syno
 
+/// 사진 라벨 한국어 고정 사전을 불러오는 규칙입니다 (#20).
 final class StaticLabelDictionaryTests: XCTestCase {
   func testBundledDictionaryLoadsKnownLabelsAndLeavesUnknownLabelsUnmapped() {
     let dictionary = StaticLabelDictionary()

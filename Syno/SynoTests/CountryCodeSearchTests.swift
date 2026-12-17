@@ -1,6 +1,7 @@
 import XCTest
 @testable import Syno
 
+/// 국가번호 선택 시트의 검색과 정렬 규칙입니다 (#26).
 final class CountryCodeSearchTests: XCTestCase {
   private let options = [
     CountryCodeOption(code: "+82", countryName: "Korea"),

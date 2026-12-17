@@ -1,6 +1,7 @@
 import XCTest
 @testable import Syno
 
+/// 연락처 여러 개 삭제와 일부 실패 시 선택 유지 규칙입니다 (#24).
 final class ContactsViewModelDeleteTests: XCTestCase {
   @MainActor
   func testDeleteContactsRemovesAllSelectedContactsOnSuccess() async {

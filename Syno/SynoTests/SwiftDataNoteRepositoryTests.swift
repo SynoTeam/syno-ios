@@ -2,6 +2,7 @@ import SwiftData
 import XCTest
 @testable import Syno
 
+/// 노트 저장소의 조회, 저장, 삭제와 파생 데이터 삭제 규칙입니다 (#14, #32, #63, #78, #88, #170).
 final class SwiftDataNoteRepositoryTests: XCTestCase {
   @MainActor
   func testFetchReturnsOnlyNotesForRequestedContact() async throws {
@@ -190,6 +191,65 @@ final class SwiftDataNoteRepositoryTests: XCTestCase {
 
     let savedNote = try XCTUnwrap(repository.fetch(contactId: nil).first)
     XCTAssertTrue(savedNote.isPinned)
+  }
+
+  /// 노트를 지우면 그 노트의 파생 데이터도 함께 지운다. 다른 노트의 파생 데이터는 남는다 (#170).
+  @MainActor
+  func testDeleteRemovesDerivedDataOfDeletedNoteOnly() async throws {
+    let container = try makeContainer()
+    let context = container.mainContext
+    let repository = SwiftDataNoteRepository(modelContext: context)
+    let deletedNote = Note(contactId: nil, contactName: "", content: "삭제 대상")
+    let keptNote = Note(contactId: nil, contactName: "", content: "유지 대상")
+    try repository.save(deletedNote)
+    try repository.save(keptNote)
+    try insertDerivedData(for: [deletedNote.id, keptNote.id], into: context)
+
+    try repository.delete(id: deletedNote.id)
+
+    try assertDerivedData(in: context, onlyFor: keptNote.id)
+  }
+
+  /// 연락처의 노트를 한꺼번에 지울 때도 파생 데이터를 함께 지운다 (#170).
+  @MainActor
+  func testDeleteAllRemovesDerivedDataOfDeletedNotesOnly() async throws {
+    let container = try makeContainer()
+    let context = container.mainContext
+    let repository = SwiftDataNoteRepository(modelContext: context)
+    let deletedContactId = UUID()
+    let deletedNote = Note(contactId: deletedContactId, contactName: "삭제 대상", content: "삭제")
+    let keptNote = Note(contactId: UUID(), contactName: "유지 대상", content: "유지")
+    try repository.save(deletedNote)
+    try repository.save(keptNote)
+    try insertDerivedData(for: [deletedNote.id, keptNote.id], into: context)
+
+    try repository.deleteAll(contactIds: [deletedContactId])
+
+    try assertDerivedData(in: context, onlyFor: keptNote.id)
+  }
+
+  @MainActor
+  private func insertDerivedData(for noteIDs: [UUID], into context: ModelContext) throws {
+    for noteId in noteIDs {
+      context.insert(StoredNoteVoiceTranscript(noteId: noteId, text: "전사"))
+      context.insert(StoredNoteEmbedding(noteId: noteId, contentFingerprint: "note", vectorData: Data(), updatedAt: .now))
+      context.insert(StoredNoteLinkPreview(noteId: noteId, title: "링크", imageURLString: nil, siteURLString: "https://example.com"))
+      context.insert(StoredNoteImageAnalysis(noteId: noteId, labels: [], ocrText: ""))
+    }
+    try context.save()
+  }
+
+  @MainActor
+  private func assertDerivedData(
+    in context: ModelContext,
+    onlyFor noteId: UUID,
+    file: StaticString = #filePath,
+    line: UInt = #line
+  ) throws {
+    XCTAssertEqual(try context.fetch(FetchDescriptor<StoredNoteVoiceTranscript>()).map(\.noteId), [noteId], "음성 전사", file: file, line: line)
+    XCTAssertEqual(try context.fetch(FetchDescriptor<StoredNoteEmbedding>()).map(\.noteId), [noteId], "검색 임베딩", file: file, line: line)
+    XCTAssertEqual(try context.fetch(FetchDescriptor<StoredNoteLinkPreview>()).map(\.noteId), [noteId], "링크 미리보기", file: file, line: line)
+    XCTAssertEqual(try context.fetch(FetchDescriptor<StoredNoteImageAnalysis>()).map(\.noteId), [noteId], "이미지 분석", file: file, line: line)
   }
 
   @MainActor

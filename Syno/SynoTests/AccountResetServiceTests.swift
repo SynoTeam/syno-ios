@@ -2,6 +2,7 @@ import SwiftData
 import XCTest
 @testable import Syno
 
+/// 데이터 초기화, 임시 데이터 정리, 미디어 저장공간 관리 규칙입니다 (#28, #46, #74, #170).
 final class AccountResetServiceTests: XCTestCase {
   @MainActor
   func testClearTemporaryDataPreservesOriginalNotesAndAccountData() async throws {
@@ -104,6 +105,35 @@ final class AccountResetServiceTests: XCTestCase {
     XCTAssertEqual(notes.first { $0.id == firstNote.id }?.content, "유지할 텍스트")
     XCTAssertNil(notes.first { $0.id == firstNote.id }?.imageData)
     XCTAssertEqual(notes.first { $0.id == secondNote.id }?.imageData?.count, 256)
+  }
+
+  /// 전체 초기화는 음성 전사와 링크 미리보기도 남기지 않는다 (#170).
+  @MainActor
+  func testResetAllDataDeletesVoiceTranscriptsAndLinkPreviews() async throws {
+    let container = try makeContainer()
+    let context = container.mainContext
+    let noteId = UUID()
+    context.insert(StoredNoteVoiceTranscript(noteId: noteId, text: "전사"))
+    context.insert(StoredNoteLinkPreview(noteId: noteId, title: "링크", imageURLString: nil, siteURLString: "https://example.com"))
+    try context.save()
+
+    try AccountResetService(modelContext: context).resetAllData()
+
+    XCTAssertTrue(try context.fetch(FetchDescriptor<StoredNoteVoiceTranscript>()).isEmpty)
+    XCTAssertTrue(try context.fetch(FetchDescriptor<StoredNoteLinkPreview>()).isEmpty)
+  }
+
+  /// 임시 데이터 정리는 다시 가져올 수 있는 링크 미리보기도 지운다 (#170).
+  @MainActor
+  func testClearTemporaryDataDeletesLinkPreviews() async throws {
+    let container = try makeContainer()
+    let context = container.mainContext
+    context.insert(StoredNoteLinkPreview(noteId: UUID(), title: "링크", imageURLString: nil, siteURLString: "https://example.com"))
+    try context.save()
+
+    try AccountResetService(modelContext: context).clearTemporaryData()
+
+    XCTAssertTrue(try context.fetch(FetchDescriptor<StoredNoteLinkPreview>()).isEmpty)
   }
 
   @MainActor

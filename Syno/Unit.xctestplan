@@ -16,8 +16,7 @@
       "skippedTests" : [
         "FoundationModelsLabelTranslationSpikeTests",
         "NLEmbeddingKoreanSpikeTests",
-        "SpeechAnalyzerLongAudioSpikeTests",
-        "TranslationFrameworkSpikeTests"
+        "SpeechAnalyzerLongAudioSpikeTests"
       ],
       "target" : {
         "containerPath" : "container:Syno.xcodeproj",

@@ -11,7 +11,7 @@
 | --- | --- | --- | --- |
 | `Unit` | `SynoTests` (Spike 제외) | 40개 파일, 210개 | PR마다 CI |
 | `UI` | `SynoUITests` | 13개 파일, 37개 | PR마다 CI |
-| `Spike` | 실제 프레임워크 확인 4개 | 4개 | 직접 실행 |
+| `Spike` | 실제 프레임워크 확인 | 3개 | 직접 실행 |
 
 - 테스트 대역: `GroupRepositorySpy`, `VoiceTranscriptTestDoubles`
 - UI 테스트는 `-UITestFixtures`로 메모리 저장소와 고정 샘플 데이터를 씁니다.
@@ -26,7 +26,7 @@
 | 공유 확장 스키마 | `ShareExtensionStoreCompatibilityTests`, `ShareContactListTests` | #124, #128 |
 | 검색 | `LocalSearchIndexTests`, `SearchViewModelImageKeywordTests`, `StaticLabelDictionaryTests` | #16, #18, #20, #88 |
 | 데이터 초기화 · 저장공간 | `AccountResetServiceTests`, `CloudSyncPreferenceTests`, `CloudSyncSettingsViewModelTests` | #28, #34, #130, #136 |
-| 채팅 · 링크 미리보기 | `ChatViewModelImageAnalysisTests`, `ChatLinkOnlyMessageTests`, `ChatLinkPreviewBackfillTests`, `ChatPhotoLayoutTests`, `ChatSaveMenuTests`, `LinkPreviewURLTests`, `OpenGraphMetadataTests`, `RemoteImageLoaderTests` | #63, #116, #126, #138, #146, #152, #161 |
+| 채팅 · 링크 미리보기 | `ChatViewModelTests`, `ChatLinkOnlyMessageTests`, `ChatLinkPreviewBackfillTests`, `ChatPhotoLayoutTests`, `ChatSaveMenuTests`, `LinkPreviewURLTests`, `OpenGraphMetadataTests`, `RemoteImageLoaderTests` | #63, #116, #126, #138, #146, #152, #161 |
 | 음성 메모 | `SpeechNoteVoiceTranscriberTests`, `VoiceMemoArchiveFormatTests`, `VoiceMemoPlaybackControllerTests`, `FileTransferURLTests` | #144, #148 |
 | 사진 | `PhotoDismissDragTests`, `PhotoSaveFeedbackTests`, `VisionNoteImageAnalyzerTests` | #18, #140, #150 |
 | 연락처 · 그룹 | `AddContactViewModelTests`, `ContactsViewModelDeleteTests`, `ContactsViewModelFavoriteTests`, `ContactPhoneNumberFormatterTests`, `CountryCodeSearchTests`, `GroupOptionsTests`, `GroupServiceTests`, `GroupManagementViewModelTests`, `GroupSelectionViewModelTests` | #24, #26, #30, #120, #122 |
@@ -72,6 +72,10 @@
 - **미디어만 삭제한 뒤의 파생 데이터**: 저장공간 관리의 미디어 삭제(`deleteNoteMedia`, `deleteAllNoteMedia`)는 사진·음성·파일 원본만 비웁니다. 음성 전사와 이미지 분석(OCR, 라벨)은 그대로 남습니다. 의도한 정책인지 정해지지 않았습니다.
 - **UI 테스트의 `sleep`**: `ChatUITests`, `ChatVoiceMemoPreviewUITests`, `ChatSaveMenuUITests`, `SearchCloseUITests`
 - **아직 변이 검사를 하지 않은 영역**: 채팅·링크 미리보기, 음성 메모, 그룹, iCloud 설정
+
+## 정리한 테스트
+
+- `TranslationFrameworkSpikeTests` (#170에서 삭제): 사진 라벨(영어)을 Apple Translation으로 한국어로 바꿀 수 있는지 보던 Spike입니다. 검증 없이 결과만 출력했고, 시뮬레이터에서는 번역 API가 동작하지 않아 CI에서 확인할 수 없었습니다. 실기기에서는 언어 쌍이 설치돼 있지 않으면 사용자의 다운로드 승인이 필요합니다. 라벨 번역은 앱에 넣은 고정 사전(`StaticLabelDictionary`, #20)으로 구현돼 있습니다. 코드는 git 기록에 남아 있습니다.
 
 ## 새 테스트를 추가할 때
 

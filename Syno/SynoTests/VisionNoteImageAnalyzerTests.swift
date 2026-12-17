@@ -2,6 +2,7 @@ import UIKit
 import XCTest
 @testable import Syno
 
+/// 실제 Vision으로 사진의 글자를 인식하고, 글자가 없는 사진도 분석이 끝나는지 확인합니다 (#18).
 final class VisionNoteImageAnalyzerTests: XCTestCase {
   @MainActor
   func testRecognizesTextFromDocumentStyleImage() async throws {

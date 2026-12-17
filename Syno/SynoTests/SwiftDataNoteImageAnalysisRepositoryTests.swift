@@ -2,6 +2,7 @@ import SwiftData
 import XCTest
 @testable import Syno
 
+/// 사진 분석 결과의 저장, 조회, 중복 없는 갱신 규칙입니다 (#18, #22).
 final class SwiftDataNoteImageAnalysisRepositoryTests: XCTestCase {
   @MainActor
   func testSaveCanBeReadByNoteIdAndBulkFetch() async throws {

@@ -1,6 +1,7 @@
 import XCTest
 @testable import Syno
 
+/// 노트 목록의 시간 표시 규칙(오늘, 올해, 이전 해)입니다 (#32, #63).
 final class NoteTimeTextTests: XCTestCase {
   func testTimeTextShowsTimeForToday() throws {
     let calendar = Calendar.current

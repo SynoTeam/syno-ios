@@ -2,6 +2,7 @@ import SwiftData
 import XCTest
 @testable import Syno
 
+/// 연락처 저장 시 ID 유지, 중복 생성 방지, 추가 필드 저장 규칙입니다 (#14, #22, #30).
 final class ContactProfileIdentityTests: XCTestCase {
   @MainActor
   func testContactRepositoryPreservesMyProfileIdAcrossFreshContext() async throws {

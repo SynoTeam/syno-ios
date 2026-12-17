@@ -2,6 +2,7 @@ import SwiftData
 import XCTest
 @testable import Syno
 
+/// 데이터 초기화, 임시 데이터 정리, 미디어 저장공간 관리 규칙입니다 (#28, #46, #74, #170).
 final class AccountResetServiceTests: XCTestCase {
   @MainActor
   func testClearTemporaryDataPreservesOriginalNotesAndAccountData() async throws {

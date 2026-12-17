@@ -2,6 +2,7 @@ import SwiftData
 import XCTest
 @testable import Syno
 
+/// 연락처를 지울 때 노트의 파생 데이터를 함께 지우는 규칙입니다 (#74, #170).
 final class SwiftDataContactRepositoryTests: XCTestCase {
   @MainActor
   func testDeleteRemovesVoiceTranscriptsOfDeletedContactNotes() async throws {

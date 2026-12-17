@@ -3,7 +3,7 @@ import XCTest
 @testable import Syno
 
 /// CloudKit 연동 모델은 유니크 제약을 걸 수 없어 같은 노트의 행이 둘 이상 생길 수 있습니다.
-/// 이런 데이터가 있어도 읽기에서 앱이 죽지 않고, 저장이 중복 행을 새로 만들지 않는지 확인합니다.
+/// 이런 데이터가 있어도 읽기에서 앱이 죽지 않고, 저장이 중복 행을 새로 만들지 않는지 확인합니다 (#88).
 final class SwiftDataDuplicateRowTests: XCTestCase {
   @MainActor
   func testNoteEmbeddingsToleratesDuplicateRowsAndKeepsNewest() async throws {

@@ -1,6 +1,7 @@
 import XCTest
 @testable import Syno
 
+/// 연락처 편집 화면이 기존 연락처의 ID와 추가 필드를 유지하는 규칙입니다 (#30).
 final class AddContactViewModelTests: XCTestCase {
   // 동기 테스트에서는 @MainActor ViewModel 해제 시 런타임 크래시가 나서 async로 실행합니다.
   @MainActor

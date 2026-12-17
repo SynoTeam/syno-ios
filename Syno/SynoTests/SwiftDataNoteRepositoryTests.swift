@@ -2,6 +2,7 @@ import SwiftData
 import XCTest
 @testable import Syno
 
+/// 노트 저장소의 조회, 저장, 삭제와 파생 데이터 삭제 규칙입니다 (#14, #32, #63, #78, #88, #170).
 final class SwiftDataNoteRepositoryTests: XCTestCase {
   @MainActor
   func testFetchReturnsOnlyNotesForRequestedContact() async throws {

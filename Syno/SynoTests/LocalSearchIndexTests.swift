@@ -2,6 +2,7 @@ import SwiftData
 import XCTest
 @testable import Syno
 
+/// 검색 색인의 임베딩 재계산, 중복 키 처리, bi-gram 대체 규칙입니다 (#16, #88).
 final class LocalSearchIndexTests: XCTestCase {
   @MainActor
   func testIndexDoesNotRecalculateUnchangedContent() async throws {

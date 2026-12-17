@@ -1,6 +1,7 @@
 import XCTest
 @testable import Syno
 
+/// 연락처 그룹 선택지의 병합, 중복 제거, 대소문자 무시 규칙입니다 (#26).
 final class GroupOptionsTests: XCTestCase {
   func testMergedCombinesAndSortsExistingAndDraftGroups() {
     let groups = GroupOptions.merged(

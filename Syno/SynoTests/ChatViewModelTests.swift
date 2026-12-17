@@ -2,7 +2,7 @@ import UIKit
 import XCTest
 @testable import Syno
 
-final class ChatViewModelImageAnalysisTests: XCTestCase {
+final class ChatViewModelTests: XCTestCase {
   @MainActor
   func testImageAnalysisFailureDoesNotUndoSavedImageNote() async throws {
     let noteRepository = NoteRepositorySpy()

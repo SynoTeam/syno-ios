@@ -35,6 +35,8 @@ xcodebuild test \
 ```
 
 - CI는 테스트 전에 `.github/scripts/prepare-simulator.sh`로 iPhone 17 (iOS 27.2) 시뮬레이터를 확인하고, 없으면 내려받아 만든 뒤 그 기기의 ID로 테스트합니다. 러너에 시뮬레이터가 없어 exit 70으로 실패하던 문제 때문입니다.
+  - 런타임은 iPhone 17을 지원하는 것만 고릅니다. 이미지에 같은 버전의 기기 전용 런타임이 함께 있을 수 있기 때문입니다.
+- CI는 Unit과 UI 플랜을 별도 작업으로 동시에 돌립니다. UI 작업은 앱이 멈췄을 때 오래 기다리지 않도록 테스트 하나당 5분 상한을 둡니다.
 - 테스트 호스트 앱이 App Group을 쓰므로 테스트에서는 `CODE_SIGNING_ALLOWED=NO` 대신 ad-hoc 서명(`CODE_SIGN_IDENTITY=-`)을 씁니다.
 - `Unit` 플랜은 Spike 테스트를 제외합니다. Spike 테스트는 `-testPlan Spike`로 따로 실행합니다. 새 Spike 테스트를 추가하면 두 플랜 모두에 반영합니다.
 - UI 테스트는 같은 명령에서 `-testPlan UI`로 실행합니다(`SynoUITests` 타깃). 앱은 실행 인자 `-UITestFixtures`로 메모리 저장소와 고정 샘플 데이터(`Data/Local/UITestFixtureSeeder.swift`)로 시작합니다. 운영 저장소와 CloudKit은 쓰지 않습니다.

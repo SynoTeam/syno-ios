@@ -6,6 +6,8 @@
 # - 런타임이 있으면 확인만 하고 넘어갑니다.
 # - 런타임이 없으면 요청한 버전의 iOS 플랫폼을 내려받습니다.
 # - 버전은 정확히 일치하는 런타임을 먼저 고르고, 없으면 같은 버전의 패치 판(26.2.1 등) 중 가장 높은 것을 고릅니다.
+# - 요청한 기기를 지원하는 런타임만 고릅니다. 이미지에 특정 기기 전용 런타임(iOS-27-2-iPhone19-4 등)이
+#   같은 버전으로 함께 있으면, 그것을 골랐을 때 "Incompatible device"(exit 147)로 실패했습니다 (#172).
 # - 기기가 없으면 새로 만듭니다.
 #
 # 사용법: prepare-simulator.sh <iOS 버전> <기기 이름>   예) prepare-simulator.sh 26.2 "iPhone 17"
@@ -28,11 +30,12 @@ trap on_error ERR
 runtime_id() {
   xcrun simctl list runtimes -j | python3 -c '
 import json, sys
-version = sys.argv[1]
+version, name = sys.argv[1], sys.argv[2]
 candidates = [
     runtime for runtime in json.load(sys.stdin)["runtimes"]
     if runtime.get("platform") == "iOS" and runtime.get("isAvailable")
     and (runtime.get("version") == version or runtime.get("version", "").startswith(version + "."))
+    and any(device.get("name") == name for device in runtime.get("supportedDeviceTypes", []))
 ]
 def key(runtime):
     exact = runtime["version"] == version
@@ -40,7 +43,7 @@ def key(runtime):
     return (exact, patch)
 if candidates:
     print(max(candidates, key=key)["identifier"])
-' "$OS_VERSION"
+' "$OS_VERSION" "$DEVICE_NAME"
 }
 
 device_udid() {

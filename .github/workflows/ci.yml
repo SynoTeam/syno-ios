@@ -28,9 +28,11 @@ jobs:
             extra_args: ""
           # 평소 빌드 약 5분 + 테스트 23~29분.
           # 앱이 멈췄을 때 남은 테스트가 하나씩 6분 넘게 기다리지 않도록 테스트 하나당 5분 상한을 둡니다 (#172).
+          # 러너에서 앱이 가끔 뜨지 않아 실패하는 테스트가 매번 달라, 실패한 테스트만 한 번 더 돌립니다 (#174).
+          # 재시도에서 다시 멈추면 테스트마다 최대 5분이 더 들 수 있어 여유를 둡니다 (#174).
           - plan: UI
-            timeout: 50
-            extra_args: "-test-timeouts-enabled YES -default-test-execution-time-allowance 300 -maximum-test-execution-time-allowance 300"
+            timeout: 60
+            extra_args: "-test-timeouts-enabled YES -default-test-execution-time-allowance 300 -maximum-test-execution-time-allowance 300 -retry-tests-on-failure -test-iterations 2"
     # Xcode 27은 macos-26 이미지가 아니라 Xcode 27 전용 이미지(macOS 27, Apple Silicon)에 있습니다 (#168).
     runs-on: xcode-27
     # 시뮬레이터 런타임을 내려받아야 하는 러너는 수 분이 더 걸립니다 (#154).
@@ -65,6 +67,7 @@ jobs:
       # 테스트 호스트 앱이 App Group entitlement를 써야 해서 서명을 끄지 않고 ad-hoc 서명을 씁니다.
       - name: ${{ matrix.plan }} 플랜 테스트
         run: |
+          set -o pipefail
           xcodebuild test \
             -project Syno/Syno.xcodeproj \
             -scheme Syno \
@@ -77,12 +80,38 @@ jobs:
             CODE_SIGN_IDENTITY=- \
             CODE_SIGN_STYLE=Manual \
             DEVELOPMENT_TEAM= \
-            PROVISIONING_PROFILE_SPECIFIER=
+            PROVISIONING_PROFILE_SPECIFIER= \
+            2>&1 | tee xcodebuild-${{ matrix.plan }}.log
 
+      # 재시도해서 통과한 테스트도 한 번은 실패한 것이라, 진짜 버그가 가려지지 않게 경고와 요약에 남깁니다 (#174).
+      - name: 한 번이라도 실패한 테스트 기록
+        id: failed_once
+        if: always()
+        run: |
+          FAILED=$(grep -oE "Test Case '-\[[^]]+\]' failed" xcodebuild-${{ matrix.plan }}.log 2>/dev/null \
+            | sed -E "s/Test Case '-\[(.*)\]' failed/\1/" | sort | uniq -c || true)
+          if [ -z "$FAILED" ]; then
+            echo "count=0" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "count=$(echo "$FAILED" | wc -l | tr -d ' ')" >> "$GITHUB_OUTPUT"
+          {
+            echo "### ${{ matrix.plan }}: 한 번이라도 실패한 테스트"
+            echo '```'
+            echo "$FAILED"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "$FAILED" | while read -r times name; do
+            echo "::warning title=실패한 테스트::$name (${times}번 실패)"
+          done
+
+      # 재시도로 통과했거나 취소됐더라도 원인을 볼 수 있게 결과와 로그를 남깁니다 (#174).
       - name: 실패 시 테스트 결과 업로드
-        if: failure()
+        if: failure() || cancelled() || steps.failed_once.outputs.count != '0'
         uses: actions/upload-artifact@v7
         with:
           name: TestResults-${{ matrix.plan }}
-          path: TestResults-${{ matrix.plan }}.xcresult
+          path: |
+            TestResults-${{ matrix.plan }}.xcresult
+            xcodebuild-${{ matrix.plan }}.log
           retention-days: 7

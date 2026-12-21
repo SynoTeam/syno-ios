@@ -2,7 +2,7 @@ import SwiftData
 import XCTest
 @testable import Syno
 
-/// 데이터 초기화, 임시 데이터 정리, 미디어 저장공간 관리 규칙입니다 (#28, #46, #74, #170).
+/// 데이터 초기화, 임시 데이터 정리, 미디어 저장공간 관리 규칙입니다 (#28, #46, #74, #170, #176).
 final class AccountResetServiceTests: XCTestCase {
   @MainActor
   func testClearTemporaryDataPreservesOriginalNotesAndAccountData() async throws {
@@ -105,6 +105,64 @@ final class AccountResetServiceTests: XCTestCase {
     XCTAssertEqual(notes.first { $0.id == firstNote.id }?.content, "유지할 텍스트")
     XCTAssertNil(notes.first { $0.id == firstNote.id }?.imageData)
     XCTAssertEqual(notes.first { $0.id == secondNote.id }?.imageData?.count, 256)
+  }
+
+  /// 연락처별 미디어 삭제는 그 연락처 노트의 이미지 분석과, 분석이 들어간 검색 임베딩도 지운다 (#176).
+  /// 음성 전사, 분석이 없던 노트의 임베딩, 다른 연락처의 분석은 남긴다.
+  @MainActor
+  func testDeleteNoteMediaDeletesImageAnalysisOfTargetContactOnly() async throws {
+    let container = try makeContainer()
+    let context = container.mainContext
+    let targetContactId = UUID()
+    let targetNote = StoredNote(id: UUID(), contactId: targetContactId, contactName: "대상", content: "", imageData: Data([1]), profileImageData: nil, isFavorite: false)
+    let otherNote = StoredNote(id: UUID(), contactId: UUID(), contactName: "다른", content: "", imageData: Data([2]), profileImageData: nil, isFavorite: false)
+    let voiceOnlyNote = StoredNote(id: UUID(), contactId: targetContactId, contactName: "대상", content: "음성 메모", imageData: nil, profileImageData: nil, isFavorite: false)
+    context.insert(targetNote)
+    context.insert(otherNote)
+    context.insert(voiceOnlyNote)
+    // 같은 노트의 분석 행이 중복돼도 모두 지워야 한다 (#88).
+    context.insert(StoredNoteImageAnalysis(noteId: targetNote.id, labels: ["document"], ocrText: "지울 글자"))
+    context.insert(StoredNoteImageAnalysis(noteId: targetNote.id, labels: ["document"], ocrText: "지울 글자"))
+    context.insert(StoredNoteImageAnalysis(noteId: otherNote.id, labels: ["document"], ocrText: "남길 글자"))
+    context.insert(StoredNoteVoiceTranscript(noteId: targetNote.id, text: "남길 전사"))
+    for note in [targetNote, otherNote, voiceOnlyNote] {
+      context.insert(StoredNoteEmbedding(noteId: note.id, contentFingerprint: "", vectorData: Data(), updatedAt: .now))
+    }
+    try context.save()
+
+    try AccountResetService(modelContext: context).deleteNoteMedia(forContactId: targetContactId)
+
+    XCTAssertEqual(try context.fetch(FetchDescriptor<StoredNoteImageAnalysis>()).map(\.noteId), [otherNote.id])
+    XCTAssertEqual(try context.fetch(FetchDescriptor<StoredNoteVoiceTranscript>()).map(\.noteId), [targetNote.id])
+    XCTAssertEqual(
+      Set(try context.fetch(FetchDescriptor<StoredNoteEmbedding>()).map(\.noteId)),
+      [otherNote.id, voiceOnlyNote.id]
+    )
+  }
+
+  /// 전체 미디어 삭제는 모든 이미지 분석과 분석이 들어간 검색 임베딩을 지우고, 노트 텍스트와 음성 전사는 남긴다 (#176).
+  @MainActor
+  func testDeleteAllNoteMediaDeletesImageAnalysesAndKeepsTextAndTranscripts() async throws {
+    let container = try makeContainer()
+    let context = container.mainContext
+    let linkedNote = StoredNote(id: UUID(), contactId: UUID(), contactName: "연락처", content: "유지할 텍스트", imageData: Data([1]), profileImageData: nil, isFavorite: false)
+    let unlinkedNote = StoredNote(id: UUID(), contactId: nil, contactName: "", content: "", imageData: Data([2]), profileImageData: nil, isFavorite: false)
+    context.insert(linkedNote)
+    context.insert(unlinkedNote)
+    context.insert(StoredNoteImageAnalysis(noteId: linkedNote.id, labels: ["document"], ocrText: "글자"))
+    context.insert(StoredNoteImageAnalysis(noteId: unlinkedNote.id, labels: ["document"], ocrText: "글자"))
+    context.insert(StoredNoteVoiceTranscript(noteId: linkedNote.id, text: "남길 전사"))
+    for note in [linkedNote, unlinkedNote] {
+      context.insert(StoredNoteEmbedding(noteId: note.id, contentFingerprint: "", vectorData: Data(), updatedAt: .now))
+    }
+    try context.save()
+
+    try AccountResetService(modelContext: context).deleteAllNoteMedia()
+
+    XCTAssertTrue(try context.fetch(FetchDescriptor<StoredNoteImageAnalysis>()).isEmpty)
+    XCTAssertTrue(try context.fetch(FetchDescriptor<StoredNoteEmbedding>()).isEmpty)
+    XCTAssertEqual(try context.fetch(FetchDescriptor<StoredNoteVoiceTranscript>()).map(\.noteId), [linkedNote.id])
+    XCTAssertEqual(try context.fetch(FetchDescriptor<StoredNote>()).first { $0.id == linkedNote.id }?.content, "유지할 텍스트")
   }
 
   /// 전체 초기화는 음성 전사와 링크 미리보기도 남기지 않는다 (#170).

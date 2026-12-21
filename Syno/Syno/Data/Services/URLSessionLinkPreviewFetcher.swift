@@ -8,13 +8,8 @@ struct URLSessionLinkPreviewFetcher: NoteLinkPreviewFetching {
       throw URLError(.badServerResponse)
     }
 
-    let metadata = OpenGraphMetadata(data: data, textEncodingName: response.textEncodingName)
-    let title = metadata.value(for: "og:title") ?? metadata.title ?? url.host ?? url.absoluteString
-    let siteURL = metadata.value(for: "og:url").flatMap(URL.init(string:)) ?? url
-    // 상대 이미지 주소는 실제로 받은 페이지 주소(넘겨받은 뒤 주소) 기준으로 푼다.
-    // og:url은 대표 주소라 모바일 페이지와 호스트가 다를 수 있다. 카드가 여는 주소(siteURL)는 og:url 그대로 둔다.
-    let imageURL = metadata.imageURL(relativeTo: response.url ?? url)
-    return NoteLinkPreviewResult(title: title, imageURL: imageURL, siteURL: siteURL)
+    return OpenGraphMetadata(data: data, textEncodingName: response.textEncodingName)
+      .previewResult(for: url, pageURL: response.url)
   }
 }
 
@@ -49,6 +44,28 @@ struct OpenGraphMetadata {
       }
     }
     return nil
+  }
+
+  /// 미리보기 카드에 보여 줄 값을 고릅니다. 네트워크 없이 테스트할 수 있게 요청과 분리했습니다 (#178).
+  /// - 제목: og:title → <title> → 호스트 → 주소 전체. 비어 있거나 공백뿐인 제목은 건너뛴다.
+  /// - 카드 주소: og:url → 원래 주소. 상대 og:url은 실제로 받은 페이지 주소 기준으로 푼다.
+  ///   웹 페이지가 카드로 다른 앱이나 스크립트를 열지 못하게 http(s)가 아닌 og:url은 쓰지 않는다.
+  /// - 썸네일: 실제로 받은 페이지 주소(넘겨받은 뒤 주소, 없으면 원래 주소) 기준으로 og:image를 푼다.
+  ///   og:url은 대표 주소라 모바일 페이지와 호스트가 다를 수 있어 기준으로 쓰지 않는다.
+  /// - Parameters:
+  ///   - url: 사용자가 보낸 원래 주소
+  ///   - pageURL: 응답을 받은 실제 페이지 주소
+  func previewResult(for url: URL, pageURL: URL?) -> NoteLinkPreviewResult {
+    let baseURL = pageURL ?? url
+    let titleCandidates = [value(for: "og:title"), title, url.host]
+    return NoteLinkPreviewResult(
+      title: titleCandidates.lazy.compactMap { $0 }
+        .first { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? url.absoluteString,
+      imageURL: imageURL(relativeTo: baseURL),
+      siteURL: value(for: "og:url")
+        .flatMap { URL(string: $0, relativeTo: baseURL)?.absoluteURL }
+        .flatMap { ["http", "https"].contains($0.scheme?.lowercased()) ? $0 : nil } ?? url
+    )
   }
 
   /// og:image 주소입니다. 상대 주소는 페이지 주소 기준으로 풀고, http는 https로 바꿉니다.

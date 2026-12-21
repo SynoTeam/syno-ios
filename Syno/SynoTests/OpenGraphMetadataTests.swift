@@ -88,10 +88,16 @@ struct OpenGraphMetadataTests {
     #expect(result.title == expected)
   }
 
-  @Test("카드 주소는 og:url이 있으면 그것, 없거나 비어 있으면 원래 주소", arguments: [
+  @Test("카드 주소는 og:url이 있으면 그것, 없거나 비어 있거나 http(s)가 아니면 원래 주소", arguments: [
     (#"<meta property="og:url" content="https://a.com/canonical">"#, "https://a.com/post?ref=share", "https://a.com/canonical"),
     ("<title>a</title>", "https://a.com/post?ref=share", "https://a.com/post?ref=share"),
     (#"<meta property="og:url" content="">"#, "https://a.com/post", "https://a.com/post"),
+    // 웹 페이지가 카드로 다른 앱이나 스크립트를 열지 못하게 http(s)가 아니면 원래 주소를 쓴다
+    (#"<meta property="og:url" content="javascript:alert(1)">"#, "https://a.com/post", "https://a.com/post"),
+    (#"<meta property="og:url" content="mailto:a@a.com">"#, "https://a.com/post", "https://a.com/post"),
+    (#"<meta property="og:url" content="tel:01012345678">"#, "https://a.com/post", "https://a.com/post"),
+    (#"<meta property="og:url" content="otherapp://open">"#, "https://a.com/post", "https://a.com/post"),
+    (#"<meta property="og:url" content="HTTP://a.com/upper">"#, "https://a.com/post", "HTTP://a.com/upper"),
   ])
   func previewSiteURL(html: String, url: String, expected: String) {
     let result = OpenGraphMetadata(html: html).previewResult(for: URL(string: url)!, pageURL: nil)

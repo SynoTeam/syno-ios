@@ -9,7 +9,7 @@
 
 | 플랜 | 대상 | 규모 | 실행 |
 | --- | --- | --- | --- |
-| `Unit` | `SynoTests` (Spike 제외) | 40개 파일, 210개 | PR마다 CI |
+| `Unit` | `SynoTests` (Spike 제외) | 40개 파일, 212개 | PR마다 CI |
 | `UI` | `SynoUITests` | 13개 파일, 37개 | PR마다 CI |
 | `Spike` | 실제 프레임워크 확인 | 3개 | 직접 실행 |
 
@@ -25,7 +25,7 @@
 | 저장소 · 중복 행 | `SwiftDataNoteRepositoryTests`, `SwiftDataContactRepositoryTests`, `SwiftDataDuplicateRowTests`, `SwiftDataNoteImageAnalysisRepositoryTests`, `ContactProfileIdentityTests` | #14, #22, #74, #88 |
 | 공유 확장 스키마 | `ShareExtensionStoreCompatibilityTests`, `ShareContactListTests` | #124, #128 |
 | 검색 | `LocalSearchIndexTests`, `SearchViewModelImageKeywordTests`, `StaticLabelDictionaryTests` | #16, #18, #20, #88 |
-| 데이터 초기화 · 저장공간 | `AccountResetServiceTests`, `CloudSyncPreferenceTests`, `CloudSyncSettingsViewModelTests` | #28, #34, #130, #136 |
+| 데이터 초기화 · 저장공간 | `AccountResetServiceTests`, `CloudSyncPreferenceTests`, `CloudSyncSettingsViewModelTests` | #28, #34, #130, #136, #176 |
 | 채팅 · 링크 미리보기 | `ChatViewModelTests`, `ChatLinkOnlyMessageTests`, `ChatLinkPreviewBackfillTests`, `ChatPhotoLayoutTests`, `ChatSaveMenuTests`, `LinkPreviewURLTests`, `OpenGraphMetadataTests`, `RemoteImageLoaderTests` | #63, #116, #126, #138, #146, #152, #161 |
 | 음성 메모 | `SpeechNoteVoiceTranscriberTests`, `VoiceMemoArchiveFormatTests`, `VoiceMemoPlaybackControllerTests`, `FileTransferURLTests` | #144, #148 |
 | 사진 | `PhotoDismissDragTests`, `PhotoSaveFeedbackTests`, `VisionNoteImageAnalyzerTests` | #18, #140, #150 |
@@ -93,7 +93,6 @@
 - **검색 품질**: "이 검색어로 이 노트가 나와야 한다"를 확인하는 테스트가 없습니다. 의미 점수 기준값(0.6)을 바꿔도 아무 테스트도 실패하지 않습니다. 골든 쿼리 세트와 측정 하네스로 다룹니다.
 - **실제 Vision 사용**: `VisionNoteImageAnalyzerTests`는 테스트 대역 없이 실제 OCR을 돌립니다. Vision 연결 확인용으로 두되, 결과가 흔들리면 Spike로 옮깁니다.
 - **검색 색인 제거 호출**: 저장소 테스트는 검색 색인 없이(`searchIndex: nil`) 만들어서, 삭제할 때 색인에서 문서를 빼는 비동기 호출은 확인하지 않습니다. 저장된 임베딩 행이 지워지는 것은 확인합니다.
-- **미디어만 삭제한 뒤의 파생 데이터**: 저장공간 관리의 미디어 삭제(`deleteNoteMedia`, `deleteAllNoteMedia`)는 사진·음성·파일 원본만 비웁니다. 음성 전사와 이미지 분석(OCR, 라벨)은 그대로 남습니다. 의도한 정책인지 정해지지 않았습니다.
 - **링크 미리보기 제목 순서**: `URLSessionLinkPreviewFetcher`가 og:title → `<title>` → 호스트 순으로 제목을 고르는 규칙은 네트워크 요청과 한 함수에 있어 테스트가 없습니다. 고르는 부분을 순수 함수로 떼어내야 테스트할 수 있습니다.
 - **아직 변이 검사를 하지 않은 영역**: 사진 미리보기, 연락처 편집, 노트 목록, 화면(View) 코드
 
@@ -104,5 +103,6 @@
 ## 새 테스트를 추가할 때
 
 - 원본을 지우는 경로를 만들거나 바꾸면, 파생 데이터(음성 전사, 검색 임베딩, 링크 미리보기, 이미지 분석)가 남지 않는다는 테스트를 같이 둡니다.
+  - 예외: 저장공간 관리의 미디어 삭제는 노트를 남기고 원본만 지우므로, 이미지 분석과 분석이 들어간 검색 임베딩은 지우고 음성 전사는 남깁니다(#176).
 - 테스트를 쓴 뒤 그 테스트가 지키는 코드를 잠깐 망가뜨려, 실제로 실패하는지 확인합니다.
 - UI 테스트는 고정 시간(`sleep`) 대신 화면 상태를 기다립니다(`XCUIElement+Waiting.swift`). "일정 시간 동안 바뀌지 않는다"를 확인할 때만 시간을 기다리고, 그 이유를 주석으로 남깁니다.

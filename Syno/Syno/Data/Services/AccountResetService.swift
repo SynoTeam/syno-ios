@@ -136,13 +136,15 @@ final class AccountResetService {
     }
   }
 
-  /// 모든 노트의 원본 이미지 데이터를 삭제하고 텍스트는 유지합니다.
+  /// 모든 노트의 사진·음성·파일 원본과 사진의 이미지 분석(OCR·라벨), 분석이 들어간 검색 임베딩을 삭제합니다.
+  /// 노트 텍스트와 음성 전사는 유지합니다.
   func deleteAllNoteMedia() throws {
     let notes = try modelContext.fetch(FetchDescriptor<StoredNote>())
     try deleteMedia(from: notes)
   }
 
-  /// 특정 연락처와 연결된 노트의 원본 이미지 데이터만 삭제합니다.
+  /// 특정 연락처와 연결된 노트의 사진·음성·파일 원본과 사진의 이미지 분석(OCR·라벨), 분석이 들어간 검색 임베딩만 삭제합니다.
+  /// 노트 텍스트와 음성 전사는 유지합니다.
   func deleteNoteMedia(forContactId contactId: UUID) throws {
     let descriptor = FetchDescriptor<StoredNote>(
       predicate: #Predicate { $0.contactId == contactId }
@@ -169,6 +171,21 @@ final class AccountResetService {
         note.fileData = nil
         note.fileName = nil
         note.fileSize = nil
+      }
+      // 사진을 지웠는데 사진 속 글자(OCR)가 남지 않도록 이미지 분석도 함께 지웁니다 (#176).
+      // 음성 전사는 원본이 없어도 메모 내용으로 쓸모가 있어 남깁니다.
+      let noteIDs = Set(notes.map(\.id))
+      let analyses = try modelContext.fetch(FetchDescriptor<StoredNoteImageAnalysis>())
+      var analyzedNoteIDs: Set<UUID> = []
+      for analysis in analyses where noteIDs.contains(analysis.noteId) {
+        analyzedNoteIDs.insert(analysis.noteId)
+        modelContext.delete(analysis)
+      }
+      // 분석이 있던 노트의 검색 임베딩은 OCR·라벨이 섞인 텍스트로 만들어졌습니다.
+      // 노트 글이 짧으면 백필이 임베딩을 다시 만들지 않아 남으므로 지웁니다. 필요하면 백필이 글만으로 다시 만듭니다.
+      let embeddings = try modelContext.fetch(FetchDescriptor<StoredNoteEmbedding>())
+      for embedding in embeddings where analyzedNoteIDs.contains(embedding.noteId) {
+        modelContext.delete(embedding)
       }
       try modelContext.save()
     } catch {

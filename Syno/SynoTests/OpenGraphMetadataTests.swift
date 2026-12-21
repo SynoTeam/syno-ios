@@ -79,6 +79,9 @@ struct OpenGraphMetadataTests {
     ("<title>페이지 제목</title>", "https://a.com/post", "페이지 제목"),
     ("<p>본문만</p>", "https://a.com/post", "a.com"),
     ("<p>본문만</p>", "urn:isbn:123", "urn:isbn:123"),
+    // 비어 있거나 공백뿐인 제목은 건너뛰고 다음 후보를 쓴다
+    (#"<title>페이지 제목</title><meta property="og:title" content="">"#, "https://a.com/post", "페이지 제목"),
+    (#"<meta property="og:title" content="  "><title> </title>"#, "https://a.com/post", "a.com"),
   ])
   func previewTitle(html: String, url: String, expected: String) {
     let result = OpenGraphMetadata(html: html).previewResult(for: URL(string: url)!, pageURL: nil)
@@ -92,6 +95,19 @@ struct OpenGraphMetadataTests {
   ])
   func previewSiteURL(html: String, url: String, expected: String) {
     let result = OpenGraphMetadata(html: html).previewResult(for: URL(string: url)!, pageURL: nil)
+    #expect(result.siteURL.absoluteString == expected)
+  }
+
+  @Test("상대 og:url은 실제로 받은 페이지 주소(없으면 원래 주소) 기준으로 푼다", arguments: [
+    ("https://m.a.com/post", "https://m.a.com/article"),
+    (nil, "https://a.com/article"),
+  ] as [(String?, String)])
+  func previewRelativeSiteURL(pageURL: String?, expected: String) {
+    let html = #"<meta property="og:url" content="/article">"#
+    let result = OpenGraphMetadata(html: html).previewResult(
+      for: URL(string: "https://a.com/post")!,
+      pageURL: pageURL.flatMap(URL.init(string:))
+    )
     #expect(result.siteURL.absoluteString == expected)
   }
 

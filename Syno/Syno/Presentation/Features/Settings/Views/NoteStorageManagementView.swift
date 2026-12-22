@@ -7,7 +7,8 @@
 
 import SwiftUI
 
-/// iCloud 동기화 설정과, 노트 원본 이미지 데이터의 전체 및 연락처별 삭제를 관리하는 시트입니다.
+/// iCloud 동기화 설정과, 노트 미디어(사진·음성·파일 원본)의 전체 및 연락처별 삭제를 관리하는 시트입니다.
+/// 미디어를 지워도 노트 글과 음성 전사는 남습니다 (#176, #180).
 struct NoteStorageManagementView: View {
   @Environment(\.dismiss) private var dismiss
 
@@ -232,7 +233,7 @@ struct NoteStorageManagementView: View {
           toast = Toast(message: "전체 미디어 데이터가 삭제되었습니다", style: .success)
         case let .contact(contact, _):
           try accountResetService.deleteNoteMedia(forContactId: contact.id)
-          toast = Toast(message: "해당 연락처 노트 삭제되었습니다", style: .success)
+          toast = Toast(message: "해당 연락처의 미디어 데이터가 삭제되었습니다", style: .success)
         }
         refreshUsage()
       } catch {

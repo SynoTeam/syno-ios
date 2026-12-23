@@ -10,7 +10,7 @@
 | 플랜 | 대상 | 규모 | 실행 |
 | --- | --- | --- | --- |
 | `Unit` | `SynoTests` (Spike 제외) | 40개 파일, 216개 | PR마다 CI |
-| `UI` | `SynoUITests` | 13개 파일, 37개 | PR마다 CI |
+| `UI` | `SynoUITests` | 14개 파일, 38개 | PR마다 CI |
 | `Spike` | 실제 프레임워크 확인 | 3개 | 직접 실행 |
 
 - 테스트 대역: `GroupRepositorySpy`, `VoiceTranscriptTestDoubles`
@@ -25,7 +25,7 @@
 | 저장소 · 중복 행 | `SwiftDataNoteRepositoryTests`, `SwiftDataContactRepositoryTests`, `SwiftDataDuplicateRowTests`, `SwiftDataNoteImageAnalysisRepositoryTests`, `ContactProfileIdentityTests` | #14, #22, #74, #88 |
 | 공유 확장 스키마 | `ShareExtensionStoreCompatibilityTests`, `ShareContactListTests` | #124, #128 |
 | 검색 | `LocalSearchIndexTests`, `SearchViewModelImageKeywordTests`, `StaticLabelDictionaryTests` | #16, #18, #20, #88 |
-| 데이터 초기화 · 저장공간 | `AccountResetServiceTests`, `CloudSyncPreferenceTests`, `CloudSyncSettingsViewModelTests` | #28, #34, #130, #136, #176 |
+| 데이터 초기화 · 저장공간 | `AccountResetServiceTests`, `CloudSyncPreferenceTests`, `CloudSyncSettingsViewModelTests`, `NoteStorageMediaDeletionUITests` | #28, #34, #130, #136, #176, #180 |
 | 채팅 · 링크 미리보기 | `ChatViewModelTests`, `ChatLinkOnlyMessageTests`, `ChatLinkPreviewBackfillTests`, `ChatPhotoLayoutTests`, `ChatSaveMenuTests`, `LinkPreviewURLTests`, `OpenGraphMetadataTests`, `RemoteImageLoaderTests` | #63, #116, #126, #138, #146, #152, #161, #178 |
 | 음성 메모 | `SpeechNoteVoiceTranscriberTests`, `VoiceMemoArchiveFormatTests`, `VoiceMemoPlaybackControllerTests`, `FileTransferURLTests` | #144, #148 |
 | 사진 | `PhotoDismissDragTests`, `PhotoSaveFeedbackTests`, `VisionNoteImageAnalyzerTests` | #18, #140, #150 |

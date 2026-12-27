@@ -59,9 +59,10 @@ final class AppContainer {
   }
 
   /// 앱 시작 시 한 번 실행하는 보정 작업입니다.
+  /// 검색 백필은 임베딩 자산을 내려받는 동안 기다릴 수 있어, 그룹 보정을 먼저 한다.
   func runStartupTasks() async {
-    await searchIndexBackfillService.start()
     try? groupService.backfillGroupsIfNeeded()
+    await searchIndexBackfillService.start()
   }
 
   /// 앱이 저장하는 SwiftData 모델 전체입니다. 공유 확장과 같은 목록을 씁니다.
@@ -189,7 +190,8 @@ final class AppContainer {
           modelContext: container.mainContext,
           searchIndex: index,
           noteImageAnalysisRepository: imageAnalysisRepository,
-          labelTranslator: staticLabelDictionary
+          labelTranslator: staticLabelDictionary,
+          assetPreparer: NLContextualEmbeddingAssetPreparer()
         ),
         groupService: GroupService(modelContext: container.mainContext),
         cloudSyncService: cloudSyncService

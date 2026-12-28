@@ -92,7 +92,8 @@ final class AppContainer {
     return make(
       configuration: configuration,
       linkPreviewFetcher: URLSessionLinkPreviewFetcher(),
-      cloudSyncService: cloudSyncService
+      cloudSyncService: cloudSyncService,
+      assetPreparer: NLContextualEmbeddingAssetPreparer()
     )
   }
 
@@ -118,7 +119,9 @@ final class AppContainer {
     return make(
       configuration: configuration,
       linkPreviewFetcher: NoopNoteLinkPreviewFetcher(),
-      cloudSyncService: testCloudSyncService()
+      cloudSyncService: testCloudSyncService(),
+      // 시뮬레이터에서는 자산을 받을 수 없으므로, 앱을 띄울 때마다 시스템에 요청하지 않는다 (#184).
+      assetPreparer: UnavailableEmbeddingAssetPreparer()
     )
   }
 
@@ -147,7 +150,8 @@ final class AppContainer {
   static func make(
     configuration: ModelConfiguration,
     linkPreviewFetcher: any NoteLinkPreviewFetching,
-    cloudSyncService: CloudSyncService
+    cloudSyncService: CloudSyncService,
+    assetPreparer: any EmbeddingAssetPreparing
   ) -> AppContainer {
     do {
       let container = try ModelContainer(
@@ -191,7 +195,7 @@ final class AppContainer {
           searchIndex: index,
           noteImageAnalysisRepository: imageAnalysisRepository,
           labelTranslator: staticLabelDictionary,
-          assetPreparer: NLContextualEmbeddingAssetPreparer()
+          assetPreparer: assetPreparer
         ),
         groupService: GroupService(modelContext: container.mainContext),
         cloudSyncService: cloudSyncService

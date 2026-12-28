@@ -7,6 +7,7 @@ final class SearchIndexBackfillService {
   private let searchIndex: any SearchIndexing
   private let noteImageAnalysisRepository: any NoteImageAnalysisRepository
   private let labelTranslator: any LabelTranslating
+  private let assetPreparer: any EmbeddingAssetPreparing
   private let logger = Logger(
     subsystem: Bundle.main.bundleIdentifier ?? "Syno",
     category: "SearchIndexBackfill"
@@ -17,17 +18,26 @@ final class SearchIndexBackfillService {
     modelContext: ModelContext,
     searchIndex: any SearchIndexing,
     noteImageAnalysisRepository: any NoteImageAnalysisRepository,
-    labelTranslator: any LabelTranslating
+    labelTranslator: any LabelTranslating,
+    assetPreparer: any EmbeddingAssetPreparing
   ) {
     self.modelContext = modelContext
     self.searchIndex = searchIndex
     self.noteImageAnalysisRepository = noteImageAnalysisRepository
     self.labelTranslator = labelTranslator
+    self.assetPreparer = assetPreparer
   }
 
   func start() async {
     guard !hasStarted else { return }
     hasStarted = true
+
+    // 자산이 없으면 노트마다 임베딩이 실패하므로, 먼저 준비하고 준비된 뒤에만 백필한다 (#184).
+    // 받지 못하면 검색은 키워드 + bi-gram으로 동작하고, 다음 앱 시작 때 다시 시도한다.
+    guard await assetPreparer.prepareAssets() else {
+      logger.notice("Skipping embedding backfill; contextual embedding assets are unavailable")
+      return
+    }
 
     do {
       let contacts = try modelContext.fetch(FetchDescriptor<StoredContact>())

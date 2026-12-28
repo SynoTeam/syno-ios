@@ -83,7 +83,8 @@ enum PreviewRepositories {
       modelContext: container.mainContext,
       searchIndex: searchIndex,
       noteImageAnalysisRepository: noteImageAnalysis,
-      labelTranslator: labelTranslator
+      labelTranslator: labelTranslator,
+      assetPreparer: NLContextualEmbeddingAssetPreparer()
     ),
     groupService: GroupService(modelContext: container.mainContext),
     cloudSyncService: cloudSync

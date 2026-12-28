@@ -1,7 +1,7 @@
 # Syno 테스트 현황
 
 상태: 점검 중 (#170)
-마지막 검토: 2026-12-24
+마지막 검토: 2026-12-27
 
 테스트가 무엇을 지키는지, 실제로 버그를 잡는지 기록합니다. 실행 명령과 작성 규칙은 루트 [AGENTS.md](../AGENTS.md)의 Commands, 명세와 테스트 절을 따릅니다.
 
@@ -9,7 +9,7 @@
 
 | 플랜 | 대상 | 규모 | 실행 |
 | --- | --- | --- | --- |
-| `Unit` | `SynoTests` (Spike 제외) | 41개 파일, 219개 | PR마다 CI |
+| `Unit` | `SynoTests` (Spike 제외) | 42개 파일, 223개 | PR마다 CI |
 | `UI` | `SynoUITests` | 14개 파일, 38개 | PR마다 CI |
 | `Spike` | 실제 프레임워크 확인, 검색 품질 측정 | 4개 파일, 5개 | 직접 실행 |
 
@@ -25,7 +25,7 @@
 | --- | --- | --- |
 | 저장소 · 중복 행 | `SwiftDataNoteRepositoryTests`, `SwiftDataContactRepositoryTests`, `SwiftDataDuplicateRowTests`, `SwiftDataNoteImageAnalysisRepositoryTests`, `ContactProfileIdentityTests` | #14, #22, #74, #88 |
 | 공유 확장 스키마 | `ShareExtensionStoreCompatibilityTests`, `ShareContactListTests` | #124, #128 |
-| 검색 | `LocalSearchIndexTests`, `SearchViewModelImageKeywordTests`, `StaticLabelDictionaryTests`, `SearchGoldenSetTests` | #16, #18, #20, #88, #182 |
+| 검색 | `LocalSearchIndexTests`, `SearchViewModelImageKeywordTests`, `StaticLabelDictionaryTests`, `SearchGoldenSetTests`, `SearchIndexBackfillServiceTests` | #16, #18, #20, #88, #182, #184 |
 | 데이터 초기화 · 저장공간 | `AccountResetServiceTests`, `CloudSyncPreferenceTests`, `CloudSyncSettingsViewModelTests`, `NoteStorageMediaDeletionUITests` | #28, #34, #130, #136, #176, #180 |
 | 채팅 · 링크 미리보기 | `ChatViewModelTests`, `ChatLinkOnlyMessageTests`, `ChatLinkPreviewBackfillTests`, `ChatPhotoLayoutTests`, `ChatSaveMenuTests`, `LinkPreviewURLTests`, `OpenGraphMetadataTests`, `RemoteImageLoaderTests` | #63, #116, #126, #138, #146, #152, #161, #178 |
 | 음성 메모 | `SpeechNoteVoiceTranscriberTests`, `VoiceMemoArchiveFormatTests`, `VoiceMemoPlaybackControllerTests`, `FileTransferURLTests` | #144, #148 |

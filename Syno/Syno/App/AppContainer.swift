@@ -59,9 +59,10 @@ final class AppContainer {
   }
 
   /// 앱 시작 시 한 번 실행하는 보정 작업입니다.
+  /// 검색 백필은 임베딩 자산을 내려받는 동안 기다릴 수 있어, 그룹 보정을 먼저 한다.
   func runStartupTasks() async {
-    await searchIndexBackfillService.start()
     try? groupService.backfillGroupsIfNeeded()
+    await searchIndexBackfillService.start()
   }
 
   /// 앱이 저장하는 SwiftData 모델 전체입니다. 공유 확장과 같은 목록을 씁니다.
@@ -91,7 +92,8 @@ final class AppContainer {
     return make(
       configuration: configuration,
       linkPreviewFetcher: URLSessionLinkPreviewFetcher(),
-      cloudSyncService: cloudSyncService
+      cloudSyncService: cloudSyncService,
+      assetPreparer: NLContextualEmbeddingAssetPreparer()
     )
   }
 
@@ -117,7 +119,9 @@ final class AppContainer {
     return make(
       configuration: configuration,
       linkPreviewFetcher: NoopNoteLinkPreviewFetcher(),
-      cloudSyncService: testCloudSyncService()
+      cloudSyncService: testCloudSyncService(),
+      // 시뮬레이터에서는 자산을 받을 수 없으므로, 앱을 띄울 때마다 시스템에 요청하지 않는다 (#184).
+      assetPreparer: UnavailableEmbeddingAssetPreparer()
     )
   }
 
@@ -146,7 +150,8 @@ final class AppContainer {
   static func make(
     configuration: ModelConfiguration,
     linkPreviewFetcher: any NoteLinkPreviewFetching,
-    cloudSyncService: CloudSyncService
+    cloudSyncService: CloudSyncService,
+    assetPreparer: any EmbeddingAssetPreparing
   ) -> AppContainer {
     do {
       let container = try ModelContainer(
@@ -189,7 +194,8 @@ final class AppContainer {
           modelContext: container.mainContext,
           searchIndex: index,
           noteImageAnalysisRepository: imageAnalysisRepository,
-          labelTranslator: staticLabelDictionary
+          labelTranslator: staticLabelDictionary,
+          assetPreparer: assetPreparer
         ),
         groupService: GroupService(modelContext: container.mainContext),
         cloudSyncService: cloudSyncService

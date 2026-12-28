@@ -60,7 +60,9 @@ actor SwiftDataSearchEmbeddingRepository: SearchEmbeddingRepository {
           modelContext.delete(row)
         }
       }
-      for embedding in embeddings {
+      // 임베딩을 만드는 동안 원본이 지워졌을 수 있다(데이터 초기화, 노트 삭제). 지워진 노트의 벡터를 다시 남기지 않는다 (#186).
+      let noteIds = try existingNoteIds(in: embeddings.map(\.noteId))
+      for embedding in embeddings where noteIds.contains(embedding.noteId) {
         let vectorData = try encode(embedding.vector)
         if let stored = storedById[embedding.noteId] {
           stored.contentFingerprint = embedding.contentFingerprint
@@ -103,7 +105,9 @@ actor SwiftDataSearchEmbeddingRepository: SearchEmbeddingRepository {
           modelContext.delete(row)
         }
       }
-      for embedding in embeddings {
+      // 지워진 연락처의 벡터도 다시 남기지 않는다 (#186).
+      let contactIds = try existingContactIds(in: embeddings.map(\.contactId))
+      for embedding in embeddings where contactIds.contains(embedding.contactId) {
         let vectorData = try encode(embedding.vector)
         if let stored = storedById[embedding.contactId] {
           stored.contentFingerprint = embedding.contentFingerprint
@@ -147,6 +151,19 @@ actor SwiftDataSearchEmbeddingRepository: SearchEmbeddingRepository {
     guard !rows.isEmpty else { return }
     rows.forEach { modelContext.delete($0) }
     try modelContext.save()
+  }
+
+  /// 주어진 노트 중 아직 저장소에 있는 것의 id입니다. 사진·음성 원본은 읽지 않도록 id만 가져옵니다.
+  private func existingNoteIds(in ids: [Note.ID]) throws -> Set<Note.ID> {
+    var descriptor = FetchDescriptor<StoredNote>(predicate: #Predicate { ids.contains($0.id) })
+    descriptor.propertiesToFetch = [\.id]
+    return Set(try modelContext.fetch(descriptor).map(\.id))
+  }
+
+  private func existingContactIds(in ids: [Contact.ID]) throws -> Set<Contact.ID> {
+    var descriptor = FetchDescriptor<StoredContact>(predicate: #Predicate { ids.contains($0.id) })
+    descriptor.propertiesToFetch = [\.id]
+    return Set(try modelContext.fetch(descriptor).map(\.id))
   }
 
   private func encode(_ vector: [Double]) throws -> Data {

@@ -16,6 +16,7 @@ final class LocalSearchIndexTests: XCTestCase {
       embeddingProvider: provider
     )
     let noteId = UUID()
+    try insertNote(id: noteId, into: container)
     let document = SearchDocument.note(id: noteId, text: "내일 민수와 회의")
 
     await index.index(document)
@@ -39,6 +40,7 @@ final class LocalSearchIndexTests: XCTestCase {
       embeddingProvider: provider
     )
     let noteId = UUID()
+    try insertNote(id: noteId, into: container)
 
     await index.index(.note(id: noteId, text: "기존 내용입니다"))
     await index.index(.note(id: noteId, text: "변경된 내용입니다"))
@@ -54,6 +56,7 @@ final class LocalSearchIndexTests: XCTestCase {
     let provider = CountingEmbeddingProvider()
     let index = LocalSearchIndex(repository: repository, embeddingProvider: provider)
     let noteId = UUID()
+    try insertNote(id: noteId, into: container)
     let firstText = "첫 번째 문서 내용"
 
     await index.backfill([
@@ -149,12 +152,28 @@ final class LocalSearchIndexTests: XCTestCase {
   }
 
   @MainActor
+  /// 저장소는 원본 노트가 있는 임베딩만 저장하므로(#186) 전체 스키마로 연다.
   private func makeContainer() throws -> ModelContainer {
     try ModelContainer(
-      for: StoredNoteEmbedding.self,
-      StoredContactEmbedding.self,
+      for: SynoSchema.schema,
       configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
     )
+  }
+
+  @MainActor
+  private func insertNote(id: UUID, into container: ModelContainer) throws {
+    container.mainContext.insert(
+      StoredNote(
+        id: id,
+        contactId: nil,
+        contactName: "색인 연락처",
+        content: "원본 노트",
+        imageData: nil,
+        profileImageData: nil,
+        isFavorite: false
+      )
+    )
+    try container.mainContext.save()
   }
 }
 

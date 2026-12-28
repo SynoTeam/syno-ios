@@ -37,6 +37,20 @@ struct SearchIndexBackfillServiceTests {
     #expect(await fixture.preparer.callCount == 1)
     #expect(fixture.index.backfilledKeys.count == 1)
   }
+
+  @Test("자산을 못 받은 뒤 다음 앱 시작에서 다시 준비하고 백필한다")
+  func retriesOnNextLaunch() async throws {
+    let firstLaunch = try Fixture(assetsPrepared: false)
+    await firstLaunch.service.start()
+
+    // 같은 저장소로 서비스를 새로 만들어 다음 앱 시작을 흉내 낸다.
+    let nextLaunch = firstLaunch.relaunched(assetsPrepared: true)
+    await nextLaunch.service.start()
+
+    #expect(firstLaunch.index.backfilledKeys.isEmpty)
+    #expect(await nextLaunch.preparer.callCount == 1)
+    #expect(nextLaunch.index.backfilledKeys == [[SearchDocumentKey(kind: .note, sourceId: firstLaunch.noteId)]])
+  }
 }
 
 /// 컨테이너가 해제되면 서비스의 ModelContext를 쓸 수 없으므로, 서비스와 함께 컨테이너도 붙잡아 둔다.
@@ -46,9 +60,10 @@ private struct Fixture {
   let service: SearchIndexBackfillService
   let index = BackfillSpyIndex()
   let preparer: AssetPreparerStub
-  let noteId = UUID()
+  let noteId: UUID
 
   init(assetsPrepared: Bool) throws {
+    noteId = UUID()
     container = try ModelContainer(
       for: SynoSchema.schema,
       configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
@@ -66,7 +81,27 @@ private struct Fixture {
     )
     try container.mainContext.save()
     preparer = AssetPreparerStub(result: assetsPrepared)
-    service = SearchIndexBackfillService(
+    service = Self.makeService(container: container, index: index, preparer: preparer)
+  }
+
+  private init(container: ModelContainer, noteId: UUID, assetsPrepared: Bool) {
+    self.container = container
+    self.noteId = noteId
+    preparer = AssetPreparerStub(result: assetsPrepared)
+    service = Self.makeService(container: container, index: index, preparer: preparer)
+  }
+
+  /// 같은 저장소와 노트로 서비스·색인·준비 객체를 새로 만듭니다.
+  func relaunched(assetsPrepared: Bool) -> Fixture {
+    Fixture(container: container, noteId: noteId, assetsPrepared: assetsPrepared)
+  }
+
+  private static func makeService(
+    container: ModelContainer,
+    index: BackfillSpyIndex,
+    preparer: AssetPreparerStub
+  ) -> SearchIndexBackfillService {
+    SearchIndexBackfillService(
       modelContext: container.mainContext,
       searchIndex: index,
       noteImageAnalysisRepository: NoopNoteImageAnalysisRepository(),

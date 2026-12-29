@@ -38,6 +38,7 @@ final class SwiftDataDuplicateRowTests: XCTestCase {
   func testSaveDoesNotInsertTwiceForSameNoteInOneBatch() async throws {
     let container = try makeContainer()
     let noteId = UUID()
+    try insertNote(id: noteId, into: container)
     let repository = SwiftDataSearchEmbeddingRepository(modelContainer: container)
 
     try await repository.save([
@@ -105,6 +106,7 @@ final class SwiftDataDuplicateRowTests: XCTestCase {
       StoredNoteEmbedding(noteId: noteId, contentFingerprint: "mid", vectorData: try encodedVector([2]), updatedAt: Date(timeIntervalSince1970: 200))
     )
     try container.mainContext.save()
+    try insertNote(id: noteId, into: container)
     let repository = SwiftDataSearchEmbeddingRepository(modelContainer: container)
 
     try await repository.save([
@@ -163,13 +165,28 @@ final class SwiftDataDuplicateRowTests: XCTestCase {
     return try encoder.encode(vector)
   }
 
+  /// 임베딩 저장소는 원본 노트가 있는 임베딩만 저장하므로(#186) 전체 스키마로 연다.
   @MainActor
   private func makeContainer() throws -> ModelContainer {
     try ModelContainer(
-      for: StoredNoteEmbedding.self,
-      StoredContactEmbedding.self,
-      StoredNoteVoiceTranscript.self,
+      for: SynoSchema.schema,
       configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
     )
+  }
+
+  @MainActor
+  private func insertNote(id: UUID, into container: ModelContainer) throws {
+    container.mainContext.insert(
+      StoredNote(
+        id: id,
+        contactId: nil,
+        contactName: "중복 연락처",
+        content: "원본 노트",
+        imageData: nil,
+        profileImageData: nil,
+        isFavorite: false
+      )
+    )
+    try container.mainContext.save()
   }
 }

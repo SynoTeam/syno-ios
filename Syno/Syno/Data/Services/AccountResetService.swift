@@ -7,6 +7,7 @@
 
 import CoreData
 import Foundation
+import OSLog
 import SwiftData
 
 /// 계정의 파생 데이터 삭제와 전체 데이터 초기화를 담당합니다.
@@ -15,6 +16,10 @@ final class AccountResetService {
   private let modelContext: ModelContext
   /// 검색 색인과 같은 인스턴스여야 합니다. 초기화와 진행 중인 임베딩 저장이 이 저장소에서 차례로 처리됩니다 (#186).
   private let searchEmbeddingRepository: any SearchEmbeddingRepository
+  private let logger = Logger(
+    subsystem: Bundle.main.bundleIdentifier ?? "Syno",
+    category: "AccountReset"
+  )
 
   init(modelContext: ModelContext, searchEmbeddingRepository: any SearchEmbeddingRepository) {
     self.modelContext = modelContext
@@ -55,7 +60,15 @@ final class AccountResetService {
     // 백필이 원본을 확인한 직후에 위 삭제가 끝나면, 그 저장이 초기화 뒤에 임베딩을 남길 수 있다.
     // 검색 색인과 같은 저장소에서 한 번 더 지운다. 저장소는 작업을 차례로 처리하므로
     // 그 전에 끝난 저장은 여기서 지워지고, 그 뒤의 저장은 원본이 없어 걸러진다 (#186).
-    try await searchEmbeddingRepository.deleteAllEmbeddings()
+    // 원본과 프로필은 이미 지워져 앱이 온보딩으로 넘어가므로, 여기서 실패해도 초기화를 실패로 돌리지 않는다.
+    // 실패로 돌리면 설정 화면이 iCloud 내보내기 대기와 분석 식별자 초기화를 건너뛴다.
+    do {
+      try await searchEmbeddingRepository.deleteAllEmbeddings()
+    } catch {
+      logger.error(
+        "Failed to purge search embeddings after reset: \(error.localizedDescription, privacy: .public)"
+      )
+    }
   }
 
   /// 데이터 초기화 직전에 호출해서, 방금 저장한 변경사항이 CloudKit으로 다 올라갈 때까지 잠깐 기다립니다.

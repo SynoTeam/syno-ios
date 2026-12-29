@@ -53,15 +53,22 @@ struct SearchEmbeddingOrphanTests {
       modelContext: container.mainContext,
       searchEmbeddingRepository: repository
     )
+    let resetError = ErrorRecorder()
     // 임베딩을 만든 뒤 저장하기 전, 백필이 기다리는 사이에 사용자가 초기화한 상황이다.
+    // 초기화가 실패해도 개수 검사는 통과할 수 있으므로, 오류를 따로 남겨 확인한다.
     let provider = InterruptingEmbeddingProvider {
-      try? await resetService.resetAllData()
+      do {
+        try await resetService.resetAllData()
+      } catch {
+        resetError.error = error
+      }
     }
     let index = LocalSearchIndex(repository: repository, embeddingProvider: provider)
 
     await index.backfill([.note(id: noteId, text: "다음 주 화요일 분기 실적 회의")], batchSize: 20)
 
     #expect(await provider.callCount == 1)
+    #expect(resetError.error == nil)
     #expect(try container.mainContext.fetch(FetchDescriptor<StoredNote>()).isEmpty)
     #expect(try container.mainContext.fetch(FetchDescriptor<StoredNoteEmbedding>()).isEmpty)
   }
@@ -82,6 +89,24 @@ struct SearchEmbeddingOrphanTests {
     ).resetAllData()
 
     #expect(repository.remainingNoteCountsAtPurge == [0])
+  }
+
+  /// 원본과 프로필은 이미 지워져 앱이 온보딩으로 넘어가므로, 이 단계의 실패로 초기화 전체를 실패로 돌리지 않는다.
+  /// 실패로 돌리면 설정 화면이 iCloud 내보내기 대기와 분석 식별자 초기화를 건너뛴다.
+  @Test("임베딩 저장소에서 지우기가 실패해도 데이터 초기화는 성공으로 끝난다")
+  func resetSucceedsWhenRepositoryPurgeFails() async throws {
+    let container = try makeContainer()
+    container.mainContext.insert(storedNote(id: UUID()))
+    try container.mainContext.save()
+    let repository = PurgeRecordingEmbeddingRepository(modelContainer: container, purgeError: PurgeFailure())
+
+    try await AccountResetService(
+      modelContext: container.mainContext,
+      searchEmbeddingRepository: repository
+    ).resetAllData()
+
+    #expect(repository.remainingNoteCountsAtPurge == [0])
+    #expect(try container.mainContext.fetch(FetchDescriptor<StoredNote>()).isEmpty)
   }
 
   private func makeContainer() throws -> ModelContainer {
@@ -126,10 +151,12 @@ private actor InterruptingEmbeddingProvider: TextEmbeddingProviding {
 @MainActor
 private final class PurgeRecordingEmbeddingRepository: SearchEmbeddingRepository {
   private let modelContainer: ModelContainer
+  private let purgeError: (any Error)?
   private(set) var remainingNoteCountsAtPurge: [Int] = []
 
-  init(modelContainer: ModelContainer) {
+  init(modelContainer: ModelContainer, purgeError: (any Error)? = nil) {
     self.modelContainer = modelContainer
+    self.purgeError = purgeError
   }
 
   func noteEmbeddings() async throws -> [Note.ID: NoteEmbedding] { [:] }
@@ -141,5 +168,13 @@ private final class PurgeRecordingEmbeddingRepository: SearchEmbeddingRepository
 
   func deleteAllEmbeddings() async throws {
     remainingNoteCountsAtPurge.append(try modelContainer.mainContext.fetchCount(FetchDescriptor<StoredNote>()))
+    if let purgeError { throw purgeError }
   }
+}
+
+private struct PurgeFailure: Error {}
+
+@MainActor
+private final class ErrorRecorder {
+  var error: (any Error)?
 }

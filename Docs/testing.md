@@ -9,7 +9,7 @@
 
 | 플랜 | 대상 | 규모 | 실행 |
 | --- | --- | --- | --- |
-| `Unit` | `SynoTests` (Spike 제외) | 43개 파일, 227개 | PR마다 CI |
+| `Unit` | `SynoTests` (Spike 제외) | 43개 파일, 228개 | PR마다 CI |
 | `UI` | `SynoUITests` | 14개 파일, 38개 | PR마다 CI |
 | `Spike` | 실제 프레임워크 확인, 검색 품질 측정 | 4개 파일, 5개 | 직접 실행 |
 

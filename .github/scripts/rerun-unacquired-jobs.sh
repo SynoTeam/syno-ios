@@ -18,7 +18,9 @@ unacquired_ids=()
 # 단계가 하나도 실행되지 않고 취소된 작업 중, 주석이 러너 미할당인 것만 고른다.
 # 새 푸시로 대기 중에 취소된 작업도 단계가 0개일 수 있어 주석으로 한 번 더 가린다.
 for job_id in $(echo "$jobs_json" | jq -r '.[] | select(.conclusion == "cancelled" and (.steps | length) == 0) | .id'); do
-  if gh api "repos/$repo/check-runs/$job_id/annotations" --jq '.[].message' | grep -q "$not_acquired_message"; then
+  # 조회 실패를 "미할당 아님"으로 보지 않도록 따로 실행한다. 실패하면 set -e로 0이 아닌 코드로 끝난다.
+  annotations=$(gh api "repos/$repo/check-runs/$job_id/annotations" --jq '.[].message')
+  if grep -q "$not_acquired_message" <<< "$annotations"; then
     unacquired_ids+=("$job_id")
   fi
 done

@@ -48,21 +48,40 @@ struct SearchEmbeddingOrphanTests {
     let noteId = UUID()
     container.mainContext.insert(storedNote(id: noteId))
     try container.mainContext.save()
-    let resetService = AccountResetService(modelContext: container.mainContext)
+    let repository = SwiftDataSearchEmbeddingRepository(modelContainer: container)
+    let resetService = AccountResetService(
+      modelContext: container.mainContext,
+      searchEmbeddingRepository: repository
+    )
     // 임베딩을 만든 뒤 저장하기 전, 백필이 기다리는 사이에 사용자가 초기화한 상황이다.
     let provider = InterruptingEmbeddingProvider {
-      try? resetService.resetAllData()
+      try? await resetService.resetAllData()
     }
-    let index = LocalSearchIndex(
-      repository: SwiftDataSearchEmbeddingRepository(modelContainer: container),
-      embeddingProvider: provider
-    )
+    let index = LocalSearchIndex(repository: repository, embeddingProvider: provider)
 
     await index.backfill([.note(id: noteId, text: "다음 주 화요일 분기 실적 회의")], batchSize: 20)
 
     #expect(await provider.callCount == 1)
     #expect(try container.mainContext.fetch(FetchDescriptor<StoredNote>()).isEmpty)
     #expect(try container.mainContext.fetch(FetchDescriptor<StoredNoteEmbedding>()).isEmpty)
+  }
+
+  /// 원본 확인과 저장 사이에 초기화가 끝나면 저장소의 확인만으로는 막지 못한다.
+  /// 그래서 초기화는 원본을 지운 뒤, 색인과 같은 임베딩 저장소를 통해 임베딩을 한 번 더 지운다.
+  /// 저장소는 작업을 차례로 처리하므로, 그 전에 끝난 저장은 여기서 지워지고 그 뒤의 저장은 원본 확인에서 걸러진다.
+  @Test("데이터 초기화는 원본을 지운 뒤 임베딩 저장소에서 임베딩을 한 번 더 지운다")
+  func resetPurgesEmbeddingsThroughRepositoryAfterDeletingSources() async throws {
+    let container = try makeContainer()
+    container.mainContext.insert(storedNote(id: UUID()))
+    try container.mainContext.save()
+    let repository = PurgeRecordingEmbeddingRepository(modelContainer: container)
+
+    try await AccountResetService(
+      modelContext: container.mainContext,
+      searchEmbeddingRepository: repository
+    ).resetAllData()
+
+    #expect(repository.remainingNoteCountsAtPurge == [0])
   }
 
   private func makeContainer() throws -> ModelContainer {
@@ -87,10 +106,10 @@ struct SearchEmbeddingOrphanTests {
 
 /// 첫 임베딩을 돌려주기 전에 정해 둔 동작(예: 데이터 초기화)을 메인 액터에서 실행합니다.
 private actor InterruptingEmbeddingProvider: TextEmbeddingProviding {
-  private let interruption: @MainActor @Sendable () -> Void
+  private let interruption: @MainActor @Sendable () async -> Void
   private(set) var callCount = 0
 
-  init(interruption: @escaping @MainActor @Sendable () -> Void) {
+  init(interruption: @escaping @MainActor @Sendable () async -> Void) {
     self.interruption = interruption
   }
 
@@ -100,5 +119,27 @@ private actor InterruptingEmbeddingProvider: TextEmbeddingProviding {
       await interruption()
     }
     return [Double(text.utf8.count), 1]
+  }
+}
+
+/// 임베딩을 모두 지울 때 저장소에 남아 있던 노트 수를 기록합니다. 나머지 동작은 하지 않습니다.
+@MainActor
+private final class PurgeRecordingEmbeddingRepository: SearchEmbeddingRepository {
+  private let modelContainer: ModelContainer
+  private(set) var remainingNoteCountsAtPurge: [Int] = []
+
+  init(modelContainer: ModelContainer) {
+    self.modelContainer = modelContainer
+  }
+
+  func noteEmbeddings() async throws -> [Note.ID: NoteEmbedding] { [:] }
+  func contactEmbeddings() async throws -> [Contact.ID: ContactEmbedding] { [:] }
+  func save(_ embeddings: [NoteEmbedding]) async throws {}
+  func save(_ embeddings: [ContactEmbedding]) async throws {}
+  func deleteNoteEmbedding(id: Note.ID) async throws {}
+  func deleteContactEmbedding(id: Contact.ID) async throws {}
+
+  func deleteAllEmbeddings() async throws {
+    remainingNoteCountsAtPurge.append(try modelContainer.mainContext.fetchCount(FetchDescriptor<StoredNote>()))
   }
 }

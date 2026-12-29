@@ -22,8 +22,11 @@ enum PreviewRepositories {
     }
   }()
 
+  static let searchEmbedding: any SearchEmbeddingRepository =
+    SwiftDataSearchEmbeddingRepository(modelContainer: container)
+
   static let searchIndex: any SearchIndexing = LocalSearchIndex(
-    repository: SwiftDataSearchEmbeddingRepository(modelContainer: container),
+    repository: searchEmbedding,
     embeddingProvider: NLContextualTextEmbeddingProvider()
   )
 
@@ -55,7 +58,10 @@ enum PreviewRepositories {
   static let userProfile: any UserProfileRepository =
     SwiftDataUserProfileRepository(modelContext: container.mainContext)
 
-  static let accountReset = AccountResetService(modelContext: container.mainContext)
+  static let accountReset = AccountResetService(
+    modelContext: container.mainContext,
+    searchEmbeddingRepository: searchEmbedding
+  )
 
   static let cloudSync = CloudSyncService(
     preference: CloudSyncPreference(defaults: previewDefaults),

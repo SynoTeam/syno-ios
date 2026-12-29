@@ -189,7 +189,10 @@ final class AppContainer {
         labelTranslator: staticLabelDictionary,
         noteVoiceTranscriber: SpeechNoteVoiceTranscriber(),
         noteVoiceTranscriptRepository: SwiftDataNoteVoiceTranscriptRepository(modelContainer: container),
-        accountResetService: AccountResetService(modelContext: container.mainContext),
+        accountResetService: AccountResetService(
+          modelContext: container.mainContext,
+          searchEmbeddingRepository: embeddingRepository
+        ),
         searchIndexBackfillService: SearchIndexBackfillService(
           modelContext: container.mainContext,
           searchIndex: index,

@@ -13,9 +13,12 @@ import SwiftData
 @MainActor
 final class AccountResetService {
   private let modelContext: ModelContext
+  /// 검색 색인과 같은 인스턴스여야 합니다. 초기화와 진행 중인 임베딩 저장이 이 저장소에서 차례로 처리됩니다 (#186).
+  private let searchEmbeddingRepository: any SearchEmbeddingRepository
 
-  init(modelContext: ModelContext) {
+  init(modelContext: ModelContext, searchEmbeddingRepository: any SearchEmbeddingRepository) {
     self.modelContext = modelContext
+    self.searchEmbeddingRepository = searchEmbeddingRepository
   }
 
   /// 임베딩과 이미지 분석 결과처럼 다시 생성할 수 있는 파생 데이터만 삭제합니다.
@@ -33,7 +36,7 @@ final class AccountResetService {
   }
 
   /// 설정의 데이터 초기화에서 사용하는 전체 데이터 삭제입니다.
-  func resetAllData() throws {
+  func resetAllData() async throws {
     do {
       try modelContext.delete(model: StoredContactEmbedding.self)
       try modelContext.delete(model: StoredNoteEmbedding.self)
@@ -49,6 +52,10 @@ final class AccountResetService {
       modelContext.rollback()
       throw error
     }
+    // 백필이 원본을 확인한 직후에 위 삭제가 끝나면, 그 저장이 초기화 뒤에 임베딩을 남길 수 있다.
+    // 검색 색인과 같은 저장소에서 한 번 더 지운다. 저장소는 작업을 차례로 처리하므로
+    // 그 전에 끝난 저장은 여기서 지워지고, 그 뒤의 저장은 원본이 없어 걸러진다 (#186).
+    try await searchEmbeddingRepository.deleteAllEmbeddings()
   }
 
   /// 데이터 초기화 직전에 호출해서, 방금 저장한 변경사항이 CloudKit으로 다 올라갈 때까지 잠깐 기다립니다.

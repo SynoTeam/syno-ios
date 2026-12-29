@@ -24,7 +24,7 @@ final class AccountResetServiceTests: XCTestCase {
     context.insert(StoredNoteImageAnalysis(noteId: note.id, labels: ["document"], ocrText: "원본"))
     try context.save()
 
-    try AccountResetService(modelContext: context).clearTemporaryData()
+    try makeService(container).clearTemporaryData()
 
     XCTAssertEqual(try context.fetch(FetchDescriptor<StoredNote>()).count, 1)
     XCTAssertEqual(try context.fetch(FetchDescriptor<StoredNote>()).first?.imageData, note.imageData)
@@ -47,7 +47,7 @@ final class AccountResetServiceTests: XCTestCase {
     context.insert(StoredNoteImageAnalysis(noteId: UUID(), labels: [], ocrText: ""))
     try context.save()
 
-    try AccountResetService(modelContext: context).resetAllData()
+    try await makeService(container).resetAllData()
 
     XCTAssertTrue(try context.fetch(FetchDescriptor<StoredContact>()).isEmpty)
     XCTAssertTrue(try context.fetch(FetchDescriptor<StoredGroup>()).isEmpty)
@@ -66,7 +66,7 @@ final class AccountResetServiceTests: XCTestCase {
     context.insert(StoredNote(id: UUID(), contactId: nil, contactName: "", content: "", imageData: Data(repeating: 0, count: 256), profileImageData: nil, isFavorite: false))
     try context.save()
 
-    XCTAssertEqual(try AccountResetService(modelContext: context).noteStorageUsage(), 768)
+    XCTAssertEqual(try makeService(container).noteStorageUsage(), 768)
   }
 
   @MainActor
@@ -80,7 +80,7 @@ final class AccountResetServiceTests: XCTestCase {
     context.insert(StoredNote(id: UUID(), contactId: nil, contactName: "", content: "", imageData: Data(repeating: 0, count: 128), profileImageData: nil, isFavorite: false))
     try context.save()
 
-    let usages = try AccountResetService(modelContext: context).mediaUsageByContact()
+    let usages = try makeService(container).mediaUsageByContact()
 
     XCTAssertEqual(usages.count, 1)
     XCTAssertEqual(usages.first?.contact.id, contact.id)
@@ -99,7 +99,7 @@ final class AccountResetServiceTests: XCTestCase {
     context.insert(secondNote)
     try context.save()
 
-    try AccountResetService(modelContext: context).deleteNoteMedia(forContactId: firstContact.id)
+    try makeService(container).deleteNoteMedia(forContactId: firstContact.id)
 
     let notes = try context.fetch(FetchDescriptor<StoredNote>())
     XCTAssertEqual(notes.first { $0.id == firstNote.id }?.content, "유지할 텍스트")
@@ -130,7 +130,7 @@ final class AccountResetServiceTests: XCTestCase {
     }
     try context.save()
 
-    try AccountResetService(modelContext: context).deleteNoteMedia(forContactId: targetContactId)
+    try makeService(container).deleteNoteMedia(forContactId: targetContactId)
 
     XCTAssertEqual(try context.fetch(FetchDescriptor<StoredNoteImageAnalysis>()).map(\.noteId), [otherNote.id])
     XCTAssertEqual(try context.fetch(FetchDescriptor<StoredNoteVoiceTranscript>()).map(\.noteId), [targetNote.id])
@@ -157,7 +157,7 @@ final class AccountResetServiceTests: XCTestCase {
     }
     try context.save()
 
-    try AccountResetService(modelContext: context).deleteAllNoteMedia()
+    try makeService(container).deleteAllNoteMedia()
 
     XCTAssertTrue(try context.fetch(FetchDescriptor<StoredNoteImageAnalysis>()).isEmpty)
     XCTAssertTrue(try context.fetch(FetchDescriptor<StoredNoteEmbedding>()).isEmpty)
@@ -175,7 +175,7 @@ final class AccountResetServiceTests: XCTestCase {
     context.insert(StoredNoteLinkPreview(noteId: noteId, title: "링크", imageURLString: nil, siteURLString: "https://example.com"))
     try context.save()
 
-    try AccountResetService(modelContext: context).resetAllData()
+    try await makeService(container).resetAllData()
 
     XCTAssertTrue(try context.fetch(FetchDescriptor<StoredNoteVoiceTranscript>()).isEmpty)
     XCTAssertTrue(try context.fetch(FetchDescriptor<StoredNoteLinkPreview>()).isEmpty)
@@ -189,9 +189,17 @@ final class AccountResetServiceTests: XCTestCase {
     context.insert(StoredNoteLinkPreview(noteId: UUID(), title: "링크", imageURLString: nil, siteURLString: "https://example.com"))
     try context.save()
 
-    try AccountResetService(modelContext: context).clearTemporaryData()
+    try makeService(container).clearTemporaryData()
 
     XCTAssertTrue(try context.fetch(FetchDescriptor<StoredNoteLinkPreview>()).isEmpty)
+  }
+
+  @MainActor
+  private func makeService(_ container: ModelContainer) -> AccountResetService {
+    AccountResetService(
+      modelContext: container.mainContext,
+      searchEmbeddingRepository: SwiftDataSearchEmbeddingRepository(modelContainer: container)
+    )
   }
 
   @MainActor

@@ -153,6 +153,17 @@ actor SwiftDataSearchEmbeddingRepository: SearchEmbeddingRepository {
     try modelContext.save()
   }
 
+  func deleteAllEmbeddings() throws {
+    do {
+      try modelContext.delete(model: StoredNoteEmbedding.self)
+      try modelContext.delete(model: StoredContactEmbedding.self)
+      try modelContext.save()
+    } catch {
+      modelContext.rollback()
+      throw error
+    }
+  }
+
   /// 주어진 노트 중 아직 저장소에 있는 것의 id입니다. 사진·음성 원본은 읽지 않도록 id만 가져옵니다.
   private func existingNoteIds(in ids: [Note.ID]) throws -> Set<Note.ID> {
     var descriptor = FetchDescriptor<StoredNote>(predicate: #Predicate { ids.contains($0.id) })

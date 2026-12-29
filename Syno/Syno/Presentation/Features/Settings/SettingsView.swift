@@ -212,7 +212,7 @@ struct SettingsView: View {
             properties: [AnalyticsEvent.Property.resetType: "temporary"]
           )
         case .dataReset:
-          try accountResetService.resetAllData()
+          try await accountResetService.resetAllData()
           // 삭제가 iCloud로 다 올라간 다음에 초기화를 마쳐야, 나중에 다시 들어왔을 때
           // 덜 지워진 채로 서버에 남아있던 데이터가 되살아나는 걸 막을 수 있습니다.
           await accountResetService.waitForPendingCloudKitExport()

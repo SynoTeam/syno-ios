@@ -1,0 +1,30 @@
+name: CI 러너 미할당 재실행
+
+# CI 작업이 xcode-27 러너를 받지 못해 단계 하나 없이 취소되면, 그 작업만 다시 돌립니다.
+# 12월 말부터 러너가 배정됐다가 켜지지 않고 15분 뒤 취소되는 일이 잦아져 사람이 매번 다시 돌렸습니다.
+# workflow_run은 기본 브랜치(develop)에 있는 이 파일로만 실행됩니다.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+
+jobs:
+  rerun:
+    # 새 푸시로 취소된 실행은 결론이 cancelled라 여기서 걸러집니다.
+    # 자동 재실행은 3번까지만 합니다(시도 4번째에서 멈춤). 그래도 안 되면 실패로 남겨 사람이 봅니다.
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 4
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+
+      - name: 러너를 받지 못한 작업만 다시 돌리기
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/rerun-unacquired-jobs.sh "${{ github.repository }}" "${{ github.event.workflow_run.id }}"

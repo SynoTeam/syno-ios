@@ -1,3 +1,4 @@
+import AppIntents
 import Foundation
 import SwiftData
 
@@ -21,6 +22,8 @@ final class AppContainer {
   let searchIndexBackfillService: SearchIndexBackfillService
   let groupService: GroupService
   let cloudSyncService: CloudSyncService
+  /// Siri와 단축어의 메모 저장이 씁니다 (#190).
+  let quickNoteService: QuickNoteService
 
   init(
     modelContainer: ModelContainer,
@@ -56,6 +59,10 @@ final class AppContainer {
     self.searchIndexBackfillService = searchIndexBackfillService
     self.groupService = groupService
     self.cloudSyncService = cloudSyncService
+    self.quickNoteService = QuickNoteService(
+      contactRepository: contactRepository,
+      noteRepository: noteRepository
+    )
   }
 
   /// 앱 시작 시 한 번 실행하는 보정 작업입니다.
@@ -174,7 +181,9 @@ final class AppContainer {
         modelContainer: container,
         contactRepository: SwiftDataContactRepository(
           modelContext: container.mainContext,
-          searchIndex: index
+          searchIndex: index,
+          // Siri가 호출 문구 속 연락처 이름을 바로 알아듣게 한다 (#190).
+          onContactsChanged: { SynoShortcuts.updateAppShortcutParameters() }
         ),
         noteRepository: SwiftDataNoteRepository(
           modelContext: container.mainContext,

@@ -1,0 +1,46 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "${applicationName}에 메모해줘" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "${applicationName}에 메모해줘"
+          }
+        }
+      }
+    },
+    "${applicationName}에 메모 남겨줘" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "${applicationName}에 메모 남겨줘"
+          }
+        }
+      }
+    },
+    "${applicationName}에 ${contact} 메모 남겨줘" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "${applicationName}에 ${contact} 메모 남겨줘"
+          }
+        }
+      }
+    },
+    "${contact} 메모 ${applicationName}에 남겨줘" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "${contact} 메모 ${applicationName}에 남겨줘"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

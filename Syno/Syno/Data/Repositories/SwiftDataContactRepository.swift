@@ -6,17 +6,21 @@ import SwiftData
 final class SwiftDataContactRepository: ContactRepository {
   private let modelContext: ModelContext
   private let searchIndex: (any SearchIndexing)?
+  private let onContactsChanged: (() -> Void)?
   private let logger = Logger(
     subsystem: Bundle.main.bundleIdentifier ?? "Syno",
     category: "ContactRepository"
   )
 
+  /// - Parameter onContactsChanged: 연락처를 저장하거나 지운 뒤 부릅니다. 앱은 Siri에 연락처 목록을 다시 알리는 데 씁니다 (#190).
   init(
     modelContext: ModelContext,
-    searchIndex: (any SearchIndexing)? = nil
+    searchIndex: (any SearchIndexing)? = nil,
+    onContactsChanged: (() -> Void)? = nil
   ) {
     self.modelContext = modelContext
     self.searchIndex = searchIndex
+    self.onContactsChanged = onContactsChanged
   }
 
   func fetchAll() throws -> [Contact] {
@@ -45,6 +49,7 @@ final class SwiftDataContactRepository: ContactRepository {
       }
 
       try modelContext.save()
+      onContactsChanged?()
       if let searchIndex {
         let document = SearchDocument.contact(
           id: contact.id,
@@ -114,6 +119,7 @@ final class SwiftDataContactRepository: ContactRepository {
         }
         modelContext.delete(storedContact)
         try modelContext.save()
+        onContactsChanged?()
         if let searchIndex {
           let key = SearchDocumentKey(kind: .contact, sourceId: id)
           Task { await searchIndex.remove(key) }

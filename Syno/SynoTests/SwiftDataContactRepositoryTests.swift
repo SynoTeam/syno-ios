@@ -2,7 +2,7 @@ import SwiftData
 import XCTest
 @testable import Syno
 
-/// 연락처를 지울 때 노트의 파생 데이터를 함께 지우는 규칙입니다 (#74, #170).
+/// 연락처를 지울 때 노트의 파생 데이터를 함께 지우는 규칙과, 연락처가 바뀌었음을 알리는 규칙입니다 (#74, #170, #190).
 final class SwiftDataContactRepositoryTests: XCTestCase {
   @MainActor
   func testDeleteRemovesVoiceTranscriptsOfDeletedContactNotes() async throws {
@@ -58,6 +58,41 @@ final class SwiftDataContactRepositoryTests: XCTestCase {
     XCTAssertEqual(try context.fetch(FetchDescriptor<StoredNoteEmbedding>()).map(\.noteId), [keptNote.id], "노트 임베딩")
     XCTAssertEqual(try context.fetch(FetchDescriptor<StoredNoteLinkPreview>()).map(\.noteId), [keptNote.id], "링크 미리보기")
     XCTAssertEqual(try context.fetch(FetchDescriptor<StoredNoteImageAnalysis>()).map(\.noteId), [keptNote.id], "이미지 분석")
+  }
+
+  @MainActor
+  func testSaveAndDeleteNotifyContactsChanged() async throws {
+    let container = try makeContainer()
+    var changeCount = 0
+    let repository = SwiftDataContactRepository(
+      modelContext: container.mainContext,
+      onContactsChanged: { changeCount += 1 }
+    )
+    var contact = Contact(name: "김철수", role: "", company: "")
+
+    try repository.save(contact)
+    XCTAssertEqual(changeCount, 1, "추가")
+
+    contact.name = "김철수2"
+    try repository.save(contact)
+    XCTAssertEqual(changeCount, 2, "이름 변경")
+
+    try repository.delete(id: contact.id)
+    XCTAssertEqual(changeCount, 3, "삭제")
+  }
+
+  @MainActor
+  func testDeletingMissingContactDoesNotNotifyContactsChanged() async throws {
+    let container = try makeContainer()
+    var changeCount = 0
+    let repository = SwiftDataContactRepository(
+      modelContext: container.mainContext,
+      onContactsChanged: { changeCount += 1 }
+    )
+
+    try repository.delete(id: UUID())
+
+    XCTAssertEqual(changeCount, 0)
   }
 
   @MainActor

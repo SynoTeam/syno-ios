@@ -1,7 +1,7 @@
 # Syno 테스트 현황
 
 상태: 점검 중 (#170)
-마지막 검토: 2026-12-28
+마지막 검토: 2026-12-31
 
 테스트가 무엇을 지키는지, 실제로 버그를 잡는지 기록합니다. 실행 명령과 작성 규칙은 루트 [AGENTS.md](../AGENTS.md)의 Commands, 명세와 테스트 절을 따릅니다.
 
@@ -9,7 +9,7 @@
 
 | 플랜 | 대상 | 규모 | 실행 |
 | --- | --- | --- | --- |
-| `Unit` | `SynoTests` (Spike 제외) | 43개 파일, 228개 | PR마다 CI |
+| `Unit` | `SynoTests` (Spike 제외) | 44개 파일, 239개 | PR마다 CI |
 | `UI` | `SynoUITests` | 14개 파일, 38개 | PR마다 CI |
 | `Spike` | 실제 프레임워크 확인, 검색 품질 측정 | 4개 파일, 5개 | 직접 실행 |
 
@@ -32,6 +32,7 @@
 | 사진 | `PhotoDismissDragTests`, `PhotoSaveFeedbackTests`, `VisionNoteImageAnalyzerTests` | #18, #140, #150 |
 | 연락처 · 그룹 | `AddContactViewModelTests`, `ContactsViewModelDeleteTests`, `ContactsViewModelFavoriteTests`, `ContactPhoneNumberFormatterTests`, `CountryCodeSearchTests`, `GroupOptionsTests`, `GroupServiceTests`, `GroupManagementViewModelTests`, `GroupSelectionViewModelTests` | #24, #26, #30, #120, #122 |
 | 노트 목록 | `NotesViewModelTests`, `NoteTimeTextTests` | #14, #32, #63 |
+| Siri · 단축어 | `QuickNoteServiceTests`, `SwiftDataContactRepositoryTests` | #190 |
 | UI 흐름 | `SynoUITests` 13개 파일 | #116, #120, #122, #130, #134, #136, #142, #144, #150, #152, #156, #158, #160, #168 |
 
 ## 변이 검사
